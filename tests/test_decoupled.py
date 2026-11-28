@@ -48,6 +48,27 @@ print("ok", len(NAMES))
 '''
 
 
+def card_text(e):
+    """The words of a data entry: its card's lines joined, as Agent Link
+    reads them (agentlink.tooldata.card_text); the same reading here when
+    Agent Link is not importable."""
+    try:
+        from agentlink.tooldata import card_text as hub
+        return hub(e)
+    except ImportError:
+        pass
+    c = e.get("card")
+    if not isinstance(c, dict):
+        return e.get("description", "")
+    out = [c.get("does", "")]
+    for k, n in (c.get("inputNotes") or {}).items():
+        out += [f"{k}: {n.get('means', '')}"] + [f"{k}: {f}" for f in n.get("forms") or []]
+    out += [x.get("line", "") for x in c.get("links") or []] + list(c.get("effects") or [])
+    out += [f"{k}: {r.get('means', '')}" for k, r in (c.get("returns") or {}).items()]
+    out += list(c.get("refusalNotes") or []) + list(c.get("hints") or [])
+    return " ".join(x for x in out if x)
+
+
 def plain_modules():
     pkg = os.path.join(ROOT, "scanrulerfc")
     out = []
@@ -95,8 +116,9 @@ class Alone(unittest.TestCase):
         doc = declared()
         self.assertEqual(doc["dataVersion"].split(".")[0], "1")
         for name, e in doc["entries"].items():
-            for k, t in {"group": str, "description": str, "inputSchema": dict, "changes": bool, "source": str, "date": str}.items():
+            for k, t in {"group": str, "card": dict, "inputSchema": dict, "changes": bool, "source": str, "date": str}.items():
                 self.assertIsInstance(e.get(k), t, f"{name}.{k}")
+            self.assertIsInstance(e["card"].get("does"), str, f"{name}.card.does")
             self.assertEqual(e["inputSchema"].get("type"), "object", name)
 
     def test_no_agentlink_dependency_in_package_xml(self):
@@ -228,7 +250,7 @@ class SameAnswers(unittest.TestCase):
             for t in fam.tools(Bare(tempfile.mkdtemp())):
                 listed.append(t.name)
                 e = entries[t.name]
-                self.assertEqual((t.description, t.schema, t.changes, fam.GROUP), (e["description"], e["inputSchema"], e["changes"], e["group"]), t.name)
+                self.assertEqual((t.description, t.schema, t.changes, fam.GROUP), (card_text(e), e["inputSchema"], e["changes"], e["group"]), t.name)
         self.assertEqual(listed, list(entries))
         self.assertEqual(fl.SKIPPED, [])
 

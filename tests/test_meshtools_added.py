@@ -39,6 +39,27 @@ from scanrulerfc.meshtools import trim as TR  # noqa: E402
 from scanrulerfc.meshtools import wrap as WR  # noqa: E402
 
 
+def card_text(e):
+    """The words of a data entry: its card's lines joined, as Agent Link
+    reads them (agentlink.tooldata.card_text); the same reading here when
+    Agent Link is not importable."""
+    try:
+        from agentlink.tooldata import card_text as hub
+        return hub(e)
+    except ImportError:
+        pass
+    c = e.get("card")
+    if not isinstance(c, dict):
+        return e.get("description", "")
+    out = [c.get("does", "")]
+    for k, n in (c.get("inputNotes") or {}).items():
+        out += [f"{k}: {n.get('means', '')}"] + [f"{k}: {f}" for f in n.get("forms") or []]
+    out += [x.get("line", "") for x in c.get("links") or []] + list(c.get("effects") or [])
+    out += [f"{k}: {r.get('means', '')}" for k, r in (c.get("returns") or {}).items()]
+    out += list(c.get("refusalNotes") or []) + list(c.get("hints") or [])
+    return " ".join(x for x in out if x)
+
+
 def cad_box(x, y, z):
     """densify.test.ts box: 12 triangles from the origin, wound outward."""
     P = np.array([0, 0, 0, x, 0, 0, x, y, 0, 0, y, 0, 0, 0, z, x, 0, z, x, y, z, 0, y, z], dtype=float).reshape(-1, 3)
@@ -1057,10 +1078,10 @@ class ReduceKeepsItsWord(unittest.TestCase):
 
         with open(os.path.join(HERE, "..", "scanrulerfc", "data", "tools.json"), encoding="utf-8") as f:
             doc = json.load(f)["entries"]
-        d = doc["mesh_reduce"]["description"]
+        d = card_text(doc["mesh_reduce"])
         for word in ("capMet", "won", "atCap", "holds", "notHolding", "search", "passes", "decimate(targetSize)", "decimate(tolerance, reduction)"):
             self.assertIn(word, d)
-        self.assertIn("over the cap asked", doc["mesh_apply_reduced"]["description"])
+        self.assertIn("over the cap asked", card_text(doc["mesh_apply_reduced"]))
 
 
 class Hardened(unittest.TestCase):

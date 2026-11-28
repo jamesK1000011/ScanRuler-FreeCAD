@@ -35,9 +35,14 @@ def check(schema, args):
     unknown = [k for k in args if k not in props]
     if unknown and schema.get("additionalProperties") is False:
         raise ToolError("invalid_input", f"input.{unknown[0]}: not a known field — the fields here: {', '.join(props) or 'none'}")
-    for k in schema.get("required", []):
-        if k not in args:
-            raise ToolError("invalid_input", f"input.{k}: required.")
+    missing = [k for k in schema.get("required", []) if k not in args]
+    if missing:
+        # The hub's words (agentlink/protocol.py check_input), so the local
+        # runner and the hosted tools refuse alike.
+        it = "it" if len(missing) == 1 else "them"
+        names = [str(k) for k in args]
+        gave = f"The call gave: {', '.join(names)}." if names else "The call gave no inputs."
+        raise ToolError("invalid_input", f"input.{', '.join(missing)}: required. The call did not give {it}. {gave}")
     for k, v in list(args.items()):
         spec = props.get(k)
         if isinstance(spec, dict) and v is not None:

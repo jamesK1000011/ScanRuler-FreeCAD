@@ -30,6 +30,27 @@ from scanrulerfc import scene_coin as SCC  # noqa: E402
 from scanrulerfc.reverse import handlers as RH  # noqa: E402
 
 
+def card_text(e):
+    """The words of a data entry: its card's lines joined, as Agent Link
+    reads them (agentlink.tooldata.card_text); the same reading here when
+    Agent Link is not importable."""
+    try:
+        from agentlink.tooldata import card_text as hub
+        return hub(e)
+    except ImportError:
+        pass
+    c = e.get("card")
+    if not isinstance(c, dict):
+        return e.get("description", "")
+    out = [c.get("does", "")]
+    for k, n in (c.get("inputNotes") or {}).items():
+        out += [f"{k}: {n.get('means', '')}"] + [f"{k}: {f}" for f in n.get("forms") or []]
+    out += [x.get("line", "") for x in c.get("links") or []] + list(c.get("effects") or [])
+    out += [f"{k}: {r.get('means', '')}" for k, r in (c.get("returns") or {}).items()]
+    out += list(c.get("refusalNotes") or []) + list(c.get("hints") or [])
+    return " ".join(x for x in out if x)
+
+
 def sheet_png(path):
     """flat-test.png of the flat model: 400 x 300 px at 10 px/mm, a disc of
     radius 8 at [12, 15] mm and a 10 x 6 mm rectangle at x 25..35, y 10..16."""
@@ -181,7 +202,7 @@ class Words(unittest.TestCase):
                     continue
                 self.assertIsNotNone(w)
                 self.assertNotIn("Radial: radius", w)
-                self.assertNotIn(entries[name]["description"][:40], w)
+                self.assertNotIn(entries[name]["card"]["does"][:40], w)
 
     def test_other_tools_are_left_alone(self):
         # Agent Link asks every add-on for every call: part_boolean, export

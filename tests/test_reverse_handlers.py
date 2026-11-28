@@ -43,6 +43,27 @@ reverse_export_step reverse_export_stl reverse_import_scanruler""".split()
 READS = {"reverse_feature_list", "reverse_feature_schema", "reverse_parameter_list", "reverse_body_names", "reverse_body_describe", "reverse_body_check", "reverse_body_clearance"}
 
 
+def card_text(e):
+    """The words of a data entry: its card's lines joined, as Agent Link
+    reads them (agentlink.tooldata.card_text); the same reading here when
+    Agent Link is not importable."""
+    try:
+        from agentlink.tooldata import card_text as hub
+        return hub(e)
+    except ImportError:
+        pass
+    c = e.get("card")
+    if not isinstance(c, dict):
+        return e.get("description", "")
+    out = [c.get("does", "")]
+    for k, n in (c.get("inputNotes") or {}).items():
+        out += [f"{k}: {n.get('means', '')}"] + [f"{k}: {f}" for f in n.get("forms") or []]
+    out += [x.get("line", "") for x in c.get("links") or []] + list(c.get("effects") or [])
+    out += [f"{k}: {r.get('means', '')}" for k, r in (c.get("returns") or {}).items()]
+    out += list(c.get("refusalNotes") or []) + list(c.get("hints") or [])
+    return " ".join(x for x in out if x)
+
+
 def doc():
     """data/tools.json with only the reverse group's entries."""
     with open(os.path.join(HERE, "..", "scanrulerfc", "data", "tools.json"), encoding="utf-8") as f:
@@ -68,9 +89,9 @@ class ToolData(unittest.TestCase):
         for name, e in d["entries"].items():
             self.assertRegex(name, r"^reverse_[a-z0-9_]+$")
             self.assertEqual(e["group"], H.GROUP)
-            for k, t in (("description", str), ("inputSchema", dict), ("changes", bool), ("source", str), ("date", str)):
+            for k, t in (("card", dict), ("inputSchema", dict), ("changes", bool), ("source", str), ("date", str)):
                 self.assertIsInstance(e[k], t, f"{name}.{k}")
-            self.assertGreaterEqual(len(e["description"]), 20)
+            self.assertGreaterEqual(len(card_text(e)), 20)
             self.assertEqual(e["inputSchema"]["type"], "object")
             self.assertIn("ScanRuler by Stefan Hermann (CNC Kitchen)", e["source"])
             self.assertEqual(e["changes"], name not in READS, name)
