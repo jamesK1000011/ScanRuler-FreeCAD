@@ -168,7 +168,6 @@ class AutoAlign(unittest.TestCase):
         r = AA.auto_align(g, level="largest")
         tl = AA.tilts(r)
         self.assertLess(tl["largest"]["tiltDeg"], 1e-3)
-        self.assertIn("largest face", AA.note(r, tl, "largest"))
 
 
 if __name__ == "__main__":

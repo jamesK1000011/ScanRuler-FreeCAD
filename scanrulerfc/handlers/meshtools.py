@@ -420,7 +420,7 @@ def bind(session):
         st["scan"] = new
         ms.update({"base": new, "copy": None, "edits": ms["edits"] + ms["pending"], "pending": []})
         recut_sections(session)
-        return {"scan": {"name": new.name, "triangles": int(len(new.F)), "edits": ms["edits"]}, "note": "Every tool measures the edited mesh now; the sections were cut again on it. Elements fitted before keep their fits — fit them again where it matters."}
+        return {"scan": {"name": new.name, "triangles": int(len(new.F)), "edits": ms["edits"]}}
 
     def mesh_discard_edited(a):
         ms = mt_state(session)
@@ -476,7 +476,7 @@ def bind(session):
             o.Mesh = m
             session.doc.recompute()
             session.snapshot("mesh_export")
-            return {"object": o.Label, "triangles": int(len(F)), "status": f"{part} mesh put in the document: Agent Link's meshobj tools, slicing and export work on it."}
+            return {"object": o.Label, "triangles": int(len(F)), "part": part}
         fmt = a.get("format", "stl")
         path = a.get("path") or os.path.join(session.out_dir, f"{os.path.splitext(scan.name)[0]}-{part}.{fmt}")
         if not path.lower().endswith("." + fmt):
@@ -487,7 +487,7 @@ def bind(session):
             m.write(path)
         except Exception as e:
             raise ToolError("failed", f"{path}: could not be written — {e}")
-        return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "format": fmt, "triangles": int(len(F)), "status": f"{part} mesh written in millimetres"}
+        return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "format": fmt, "triangles": int(len(F)), "part": part}
 
     def surface_distances(P, V, F):
         return point_mesh_distances(P, V, F)

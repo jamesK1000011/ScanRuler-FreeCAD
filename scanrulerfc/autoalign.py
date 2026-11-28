@@ -680,30 +680,6 @@ def auto_align(g, smoothing=2, level="settled"):
     return level_largest(out) if level == "largest" else out
 
 
-def note(r, t, level):
-    """What the pose was read from, as ScanRuler's proposal says it."""
-    pct = lambda s: f"{round(s * 100)} %"  # noqa: E731
-    stands = {"open-side": "the side the scan is open on", "face": "its largest flat face", "axis-end": "an end of its main axis", "extent": "its flattest side"}[r["base"]]
-    if r["method"] == "principal":
-        read = "The scan shows no face directions and no round walls, so this is the principal axes of its points — a guess."
-    elif r["method"] == "axis":
-        read = f"Read off the scan: the main axis from the round walls ({pct(r['wallShare'])} of the surface){', zero on that axis' if r['onAxis'] else ''}; {pct(r['planeShare'])} of the surface is faces square to the axes."
-    else:
-        more = f", {pct(r['wallShare'])} more is wall running along them" if r["wallShare"] >= 0.05 else ""
-        read = f"Read off the scan: {pct(r['planeShare'])} of the surface is faces square to these axes{more}."
-    sq = ""
-    if t["largest"]:
-        deg = lambda v: f"{v:.3f}°" if v < 0.01 else f"{v:.2f}°"  # noqa: E731
-        L = t["largest"]
-        if level == "largest":
-            lg = f"Squared to its largest face (square to {L['axis'].upper()}, {round(L['area'])} mm²) — it stands {deg(L['tiltDeg'])} off"
-        else:
-            lg = f"Its largest face (square to {L['axis'].upper()}, {round(L['area'])} mm²) stands {deg(L['tiltDeg'])} off square"
-        each = ", ".join(f"{a['axis'].upper()} {deg(a['tiltDeg'])}" for a in t["axes"])
-        sq = f" {lg}; the faces square to each axis lean off it by {each}, by area."
-    return f"{read}{sq} The part stands on {stands}, its long side along X."
-
-
 def faces_in(scan_V, scan_F, largest, size, rays=3, hits_needed=6):
     """Rays from the largest face out along its normal, a 3 x 3 patch about
     its middle: most meeting the scan within twice the part's size is a

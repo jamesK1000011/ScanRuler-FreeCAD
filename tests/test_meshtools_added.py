@@ -5,6 +5,7 @@
 # meshOffset, wrap, breakSurface, extendRim, trimToScan), on small meshes.
 # The boolean and the trim cut with meshbool (numpy only): they run with or
 # without FreeCAD.
+import json
 import math
 import os
 import sys
@@ -631,7 +632,6 @@ class Handlers(unittest.TestCase):
         s = Session(*joined(cuboid([-10] * 3, [10] * 3, 6), cuboid([-4] * 3, [4] * 3, 4)))
         out = H.HANDLERS["mesh_wrap"](s, {"gap": 1, "edges": "smooth"})
         self.assertEqual(out["wrap"]["shells"], 1)
-        self.assertIn("mesh_apply_wrap", out["status"])
         out = H.HANDLERS["mesh_apply_wrap"](s, {})
         self.assertEqual(out["mesh"]["open"], 0)
         with self.assertRaises(Exception) as c:
@@ -839,22 +839,20 @@ class Reduce(unittest.TestCase):
             red = t["mesh_reduce"]({"tolerance": 0.05, "maxTriangles": 200})["reduced"]
             self.assertLessEqual(red["triangles"], 200)
             self.assertEqual((red["held"], red["capped"], red["capMet"], red["won"]), (False, True, True, "cap"))
-            self.assertIn("maxTriangles", red["warning"])
+            self.assertEqual(red["warning"]["reason"], "capWon")
             # … and the reply says what count would hold the tolerance
             # (40 / n mm here: 0.05 mm from 800 triangles up).
             self.assertGreaterEqual(red["holds"]["triangles"], 800)
             self.assertLess(red["holds"]["triangles"], 1000)
             self.assertLess(red["notHolding"], red["holds"]["triangles"])
-            self.assertIn(f"maxTriangles: {red['holds']['triangles']}", red["warning"])
             out = t["mesh_apply_reduced"]({})
-            self.assertIn("does not hold its tolerance", out["warning"])
-            self.assertIn("mesh_undo", out["warning"])
+            self.assertEqual(out["warning"]["toleranceNotHeld"]["holdsTriangles"], red["holds"]["triangles"])
             # Nothing lighter holds: the mesh as it is, and a note.
             s, t = self.tools(np.asarray(V, float), np.asarray(F, np.int64))
             red = t["mesh_reduce"]({"tolerance": 0.0001})["reduced"]
             self.assertEqual(red["triangles"], len(F))
             self.assertTrue(red["held"])
-            self.assertIn("No lighter mesh holds", red["note"])
+            self.assertEqual(red["note"], {"reason": "noLighterHolds"})
 
 
 class ReduceKeepsItsWord(unittest.TestCase):
@@ -995,19 +993,14 @@ class ReduceKeepsItsWord(unittest.TestCase):
         self.assertGreater(red["atCap"]["max"], 5)
         self.assertEqual(asked[:2], [2000, 2000])  # run again on what it left, not asked for less
         w = red["warning"]
-        self.assertIn("maxTriangles 2000 could not be met", w)
-        self.assertIn("stops at 2028 triangles", w)
-        self.assertIn("The tolerance won", w)
-        self.assertIn("2700 triangles", w)
-        self.assertNotIn("rought down to", w)
-        self.words_match(red, w)
+        self.assertEqual((w["reason"], w["overCap"], w["decimationStopsAt"]), ("toleranceWon", 700, 2028))
+        self.assertNotIn("decimationGaveNoMesh", w)
+        self.words_match(red, json.dumps(w))
         # Applied, it says the same: over the cap, and why.
         self.assertEqual(applied["mesh"]["triangles"], 2700)
-        self.assertIn("2700 triangles, over the maxTriangles of 2000", applied["warning"])
-        self.assertIn("stops at 2028", applied["warning"])
-        self.assertIn("holds its tolerance", applied["warning"])
-        self.assertIn("mesh_undo", applied["warning"])
-        self.words_match(red, applied["warning"])
+        o = applied["warning"]["overCap"]
+        self.assertEqual((o["triangles"], o["cap"], o["holdsTolerance"], o["why"], o["stopsAt"]), (2700, 2000, True, "decimationStopsAt", 2028))
+        self.words_match(red, json.dumps(applied["warning"]))
 
     def test_a_second_run_gets_under_the_cap(self):
         # 2,142 on the first run, under 2,000 on a run of what that left:
@@ -1019,32 +1012,27 @@ class ReduceKeepsItsWord(unittest.TestCase):
         self.assertEqual(red["holds"]["triangles"], 2700)
         self.assertGreaterEqual(red["notHolding"], 2000)
         w = red["warning"]
-        self.assertIn("The cap won over the tolerance", w)
-        self.assertIn(f"brought down to {red['triangles']} triangles (maxTriangles 2000)", w)
-        self.assertIn("mesh_reduce { maxTriangles: 2700 }", w)
-        self.assertIn("mesh_discard", w)
-        self.words_match(red, w)
-        self.assertIn("does not hold its tolerance", applied["warning"])
-        self.assertIn("2700 triangles would hold it", applied["warning"])
-        self.words_match(red, applied["warning"])
+        self.assertEqual((w["reason"], w["offMm"]), ("capWon", 10.0))
+        self.words_match(red, json.dumps(w))
+        self.assertEqual(applied["warning"]["toleranceNotHeld"]["holdsTriangles"], 2700)
+        self.assertNotIn("overCap", applied["warning"])
+        self.words_match(red, json.dumps(applied["warning"]))
 
     def test_stopped_above_the_cap_with_a_mesh_that_holds(self):
         red, applied, asked = self.reduce({"tolerance": 0.05, "maxTriangles": 2000}, floor=2142, again=2100)
         self.assertEqual((red["triangles"], red["capMet"], red["won"], red["held"]), (2028, False, "tolerance", True))
-        self.assertIn("could not be met", red["warning"])
-        self.assertIn("stops at 2028 triangles", red["warning"])
-        self.assertIn("28 over the cap", red["warning"])
-        self.words_match(red, red["warning"])
-        self.assertIn("2028 triangles, over the maxTriangles of 2000", applied["warning"])
-        self.words_match(red, applied["warning"])
+        self.assertEqual((red["warning"]["reason"], red["warning"]["overCap"]), ("decimationStops", 28))
+        self.words_match(red, json.dumps(red["warning"]))
+        o = applied["warning"]["overCap"]
+        self.assertEqual((o["triangles"], o["cap"], o["why"]), (2028, 2000, "decimationStops"))
+        self.words_match(red, json.dumps(applied["warning"]))
 
     def test_the_cap_cannot_be_met_and_no_lighter_mesh_holds(self):
         red, applied, asked = self.reduce({"tolerance": 0.05, "maxTriangles": 2000}, floor=2142, again=2100, wreck=10 ** 9)
         self.assertEqual((red["triangles"], red["capMet"], red["held"]), (10_092, False, True))
-        self.assertIn("this is the mesh as it is, 10092 triangles", red["warning"])
-        self.assertIn("could not be met", red["warning"])
-        self.words_match(red, red["warning"])
-        self.assertIn("10092 triangles, over the maxTriangles of 2000", applied["warning"])
+        self.assertEqual((red["warning"]["reason"], red["warning"]["overCap"]), ("noLighterFound", 8092))
+        self.words_match(red, json.dumps(red["warning"]))
+        self.assertEqual(applied["warning"]["overCap"]["triangles"], 10092)
 
     def test_both_hold_and_nothing_is_said(self):
         red, applied, asked = self.reduce({"tolerance": 0.05, "maxTriangles": 2000})

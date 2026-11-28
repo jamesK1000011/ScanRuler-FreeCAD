@@ -10,7 +10,6 @@
 # polylines on the section's sheet, fitted into lines and arcs, and written
 # as a sketch a PartDesign pad can stand on.
 
-import json
 import math
 
 import numpy as np
@@ -21,14 +20,6 @@ from ..chainsegment import arcs_of_chain, place_segments, profile_curves, segmen
 from ..errors import ToolError
 from ..geom2d import FitError, chain_scatter
 from . import _bind
-
-
-def pad_next(body, sketch):
-    """section_to_sketch's next step with the labels as they came out. A
-    new Body takes FreeCAD's next free label ("Body002" where the document
-    already has objects named Body and Body001), so "Body" is a guess: found
-    live, where pd_pad { body: "Body" } after it was refused."""
-    return f"pd_pad {{ body: {json.dumps(body, ensure_ascii=False)}, sketch: {json.dumps(sketch, ensure_ascii=False)}, length }} stands it up."
 
 GET_LIMIT = 4000
 FIT_MAX_CHAINS = 12
@@ -412,7 +403,6 @@ def bind(session):
         out = {"section": describe_section(sec)}
         if kind == "shadow":
             out["shadow"] = {k: extra[k] for k in ("play", "tolerance", "cell", "areas")}
-            out["note"] = "The whole scan seen along the plane's normal, its outer boundary: holes and indentations filled, never inside the part — between the play and the play plus twice the tolerance outside it. section_to_sketch makes it a sketch to pad into a cutout or pocket."
         return out
 
     def section_list(a):
@@ -547,7 +537,7 @@ def bind(session):
         return {"sketch": sk.Label, "body": body.Label, "section": sec["id"], "frame": {"origin": v4(f["origin"]), "xAxis": v4(f["basisU"]), "yAxis": v4(f["basisV"]), "normal": v4(f["normal"])}, "fitted": fitted, "wires": wires,
                 # The labels as they came out: a new Body takes FreeCAD's next free label
                 # ("Body002" where two objects are named Body already), not "Body".
-                "next": pad_next(body.Label, sk.Label), **said}
+                **said}
 
     return {
         "section_cut": section_cut,

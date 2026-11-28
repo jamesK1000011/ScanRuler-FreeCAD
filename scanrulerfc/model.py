@@ -222,19 +222,10 @@ def _seeds_answer(spots, kind, region, fit):
     def elsewhere(r):
         return r["off"] is not None and (abs(r["off"]["offMm"]) > SEED_OFF_SIGMA * sigma + 0.01 or r["off"]["deg"] > SEED_OFF_DEG)
 
-    def where(r):
-        return f"{round(abs(r['off']['offMm']), 2)} mm off it, turned {round(r['off']['deg'], 1)}°" if r["off"] else "where it has no normal"
-
     frm = [r["n"] for r in read if r["in"]]
-    grew = f"the {kind} grew from seed{'s' if len(frm) > 1 else ''} {', '.join(map(str, frm))}" if frm else f"the {kind} grew from none of the seeds"
-    far = [r for r in out if elsewhere(r)]
-    near = [r for r in out if not elsewhere(r)]
-    parts = []
-    if far:
-        parts.append(f"seeds lie on two surfaces? {grew}; {'; '.join('seed %d lies %s' % (r['n'], where(r)) for r in far)} — fit each on its own, or mark both (scan_segment {{ mark: [ids] }}) and fit the marked (element_fit_marked {{ marked: true }}).")
-    if near:
-        parts.append(f"{'; '.join('seed %d lies on it (%s)' % (r['n'], where(r)) for r in near)} but outside the region it grew to — at its rim, or on a part the growing did not reach: fit it alone to see.")
-    return seeds, " ".join(parts)
+    far = [r["n"] for r in out if elsewhere(r)]
+    near = [r["n"] for r in out if not elsewhere(r)]
+    return seeds, {"reason": "seedsOutsideRegion", "grewFrom": frm, **({"farSeeds": far} if far else {}), **({"nearSeeds": near} if near else {})}
 
 
 def _region_answer(scan, region):
@@ -740,7 +731,7 @@ def align_datum(st, a):
         found = A.parallel_face_near(pts, prim["center"], prim["normal"])
         if found:
             off, times = round(found["offset"], 2), round(found["times"], 1)
-            parallel = {"offset": off, "times": times, "note": f"A face parallel to the levelling plane, {abs(off)} mm {'behind it' if off < 0 else 'out from it'} along its outward normal, has about {times}× its area on the scan. If the part stands on that face, level on it instead."}
+            parallel = {"offset": off, "times": times}
     try:
         if prim is not None:
             rig = A.datum_alignment({"fit": prim, "axis": pax}, {"fit": sec, "axis": sax} if sec is not None else None, org, centre)
@@ -763,7 +754,7 @@ def align_datum(st, a):
         off = [i for i in range(3) if i in owned and abs(at[i]) > 1e-3]
         o = {"set": ["xyz"[i] for i in open_coords], "at": js(at, 4)}
         if off:
-            o["note"] = f"The datums own {' and '.join('xyz'[i] for i in off)}: the origin point stands at {', '.join('%s %s' % ('xyz'[i], round(float(at[i]), 4)) for i in off)}. To put it at 0, 0, 0, call align_datum again with origin alone (the same place) — that moves the datums off zero along those axes."
+            o["owned"] = ["xyz"[i] for i in off]
         out["origin"] = o
     if parallel:
         out["parallelFace"] = parallel
@@ -810,7 +801,7 @@ def align_auto(st, a):
     except ValueError as e:
         raise Refusal("failed", str(e))
     t = AA.tilts(r)
-    extra = {"note": AA.note(r, t, level), "method": r["method"], "base": r["base"], "planeShare": round(r["planeShare"], 3), "wallShare": round(r["wallShare"], 3), "onAxis": r["onAxis"]}
+    extra = {"level": level, "method": r["method"], "base": r["base"], "planeShare": round(r["planeShare"], 3), "wallShare": round(r["wallShare"], 3), "onAxis": r["onAxis"]}
     extra["square"] = {
         "largest": {"axis": t["largest"]["axis"], "area": round(t["largest"]["area"]), "tiltDeg": round(t["largest"]["tiltDeg"], 3)} if t["largest"] else None,
         "axes": [{"axis": x["axis"], "tiltDeg": round(x["tiltDeg"], 3), "area": round(x["area"]), "faces": [{"area": round(f["area"]), "tiltDeg": round(f["tiltDeg"], 3), "center": [round(v, 1) for v in f["center"]]} for f in x["faces"]]} for x in t["axes"]],
@@ -820,7 +811,7 @@ def align_auto(st, a):
         inside = AA.faces_in(scan.V, scan.F, t["largest"], model_size(scan))
         if inside:
             L = t["largest"]
-            extra["largestInside"] = {"clearMm": round(inside["clear"], 1), "note": f"The largest flat face ({round(L['area'])} mm², square to {L['axis']}) faces into the part: the scan stands about {inside['clear']:.1f} mm in front of it along its outward normal — an inside wall, a rib's or a pocket's, not a face the part stands or mates on. Check the datums before modelling: align_datum on the face it mates on (a flange, a base)."}
+            extra["largestInside"] = {"clearMm": round(inside["clear"], 1), "axis": L["axis"], "area": round(L["area"])}
     return apply_rigid(st, AA.rigid(r), extra)
 
 
@@ -914,7 +905,7 @@ def evaluate_dimension(st, d):
         surfaces = [_surface(st, i) for i in d["refs"]] if info["family"] == "tolerance" else None
         value = D.evaluate(d["type"], [e["fit"] for e in els], d.get("anchor"), d.get("basic"), surfaces)
     else:
-        value = {"label": info["label"], "invalid": "A referenced element is unavailable."}
+        value = {"label": info["label"], "invalid": "A referenced element is unavailable.", "rec": {"invalid": "elementUnavailable"}}
     verdict = None
     if d.get("limit") and value.get("raw") is not None and not value.get("invalid"):
         verdict = D.judge_limit(value["raw"], d["limit"], info["unit"])
@@ -931,10 +922,10 @@ def describe_dimension(st, d):
             out[k] = d[k]
     if row["verdict"]:
         vd = row["verdict"]
-        out["verdict"] = {"pass": vd["pass"], "deviation": vd["deviation"], "over": vd["over"], "allowance": vd["allowance"], **({"alarm": vd["alarm"]} if vd.get("alarm") else {})}
-    for k in ("detail", "warning", "invalid", "range"):
-        if v.get(k) is not None:
-            out[k] = v[k]
+        out["verdict"] = {"pass": vd["pass"], "deviation": vd["deviation"], "over": vd["over"], **({"side": vd["side"]} if vd.get("side") else {})}
+    if v.get("range") is not None:
+        out["range"] = v["range"]
+    out.update(v.get("rec") or {})
     return js(out)
 
 
@@ -1195,11 +1186,9 @@ def align_symmetry(st):
     el = next((e for e in reversed(st["elements"]) if e["source"]["type"] == "constructed" and e["source"]["method"] == "plane-symmetry" and e.get("fit")), None)
     if el:
         plane = {"normal": el["fit"]["normal"], "point": el["fit"]["center"], "rms": el["fit"]["sigma"], "share": el["fit"]["usedPoints"] / max(1, el["fit"]["regionSize"])}
-        source = f"the symmetry plane {el['name']}"
     else:
         r = SYM.find_symmetry(scan)
         plane = {"normal": r["normal"], "point": r["point"], "rms": r["rms"], "share": r["matched"] / max(1, r["sampled"])}
-        source = "the symmetry plane searched for on the scan"
     share = plane.get("share", 1.0)
     if not (plane["rms"] <= SYM.ALIGN_SYMMETRY_MAX_RMS_MM) or share < SYM.SYMMETRY_MIN_MATCHED:
         raise Refusal("failed", f"No symmetry plane was found: the best mirror image stands {plane['rms']:.3f} mm off the scan (RMS), past {SYM.ALIGN_SYMMETRY_MAX_RMS_MM} mm, or under half the samples find their mirror image ({share:.0%}).")
@@ -1218,12 +1207,11 @@ def align_symmetry(st):
     if pose is None:
         raise Refusal("failed", "The symmetry plane has no direction.")
     rig = SYM.rigid_of_pose(pose["axes"], pose["origin"])
-    note = f"Settled on {source} (mirror RMS {plane['rms']:.4f} mm): {'XYZ'[pose['axis']]} turned {pose['tiltDeg']:.3f}° onto its normal, the zero point moved {pose['shiftMm']:.3f} mm onto it."
-    extra = {"note": note, "symmetry": {"rms": round(float(plane["rms"]), 4), "matchedShare": round(float(share), 4), "from": el["name"] if el else "search"}}
+    extra = {"turned": {"axis": "XYZ"[pose["axis"]], "tiltDeg": round(float(pose["tiltDeg"]), 3)}, "shiftMm": round(float(pose["shiftMm"]), 3),
+             "symmetry": {"rms": round(float(plane["rms"]), 4), "matchedShare": round(float(share), 4), "from": el["name"] if el else "search"}}
     if share < 0.9995:
         # Found live (run 2): settled on a plane 0.8 % of the samples had
         # no mirror image about (the block mirrors at mid-height but for a
         # pocket in its top), and the note read "mirror RMS 0.0000 mm".
-        extra["note"] = note + (f" Not a mirror of the whole part: {(1 - share) * 100:.1f} % of the samples have no mirror image about this plane, and the RMS is of the others only — "
-                                "if another plane was meant, element_construct { kind: \"plane\", method: \"plane-symmetry\", seed } makes it (the newest such element is the one used), or align_clear takes this back.")
+        extra["symmetry"]["noMirrorPercent"] = round((1 - float(share)) * 100, 1)
     return apply_rigid(st, rig, extra)

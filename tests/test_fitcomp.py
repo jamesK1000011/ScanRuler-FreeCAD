@@ -111,7 +111,6 @@ class Fit(unittest.TestCase):
         plan = {"sigmaMm": 0.03, "source": "profile", "profile": {"name": "Pocket", "sigmaMm": 0.03}}
         j = FC.judge_noise(cs, 0.02, plan)
         self.assertEqual(j["nearNoise"][0]["quantity"], "hole")
-        self.assertIn("Confirm on a second print", FC.noise_notes(j, False)[0])
 
     def test_compensate_undoes_it(self):
         V, F = reference()
@@ -164,7 +163,7 @@ class CalibrateWithoutAFitOfItsOwn(unittest.TestCase):
         json.dumps(o)
         self.assertFalse(o["poor"])
         self.assertIs(o["calibrated"], False)
-        self.assertIn('fit { action: "calibrate", hole: 0.3, shaft: 0.201 }', o["calibrateNext"])
+        self.assertEqual(o["calibrateValues"], {"hole": 0.3, "shaft": 0.201})
 
 
 @unittest.skipUnless(HAVE_AL, "Agent Link is not importable here")

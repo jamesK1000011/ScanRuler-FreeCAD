@@ -121,7 +121,6 @@ def bind(session):
         _ref, _V, _F, f = features(fs)
         out = FC.features_out(f)
         out["inner"] = fs["settings"]["inner"]
-        out["note"] = "In the build frame (up as set). Tag a pocket's walls inner (they take the hole offset) and leave out what misleads with ignore."
         return out
 
     def fit_scan_measure(a):
@@ -152,22 +151,20 @@ def bind(session):
                "corrections": cs, "noise": rd["noise"], "missed": rd["missed"], "outliers": sol["outliers"][:8],
                "readings": {"planes": len(rd["planes"]), "circles": len(rd["circles"])}}
         if j:
-            out["scanNoise"] = {"sigmaMm": j["sigmaMm"], "from": j["from"]}
+            out["scanNoise"] = {"sigmaMm": j["sigmaMm"], "from": j["from"], **({"scanner": j["scanner"]} if "scanner" in j else {})}
             if j["nearNoise"]:
                 out["nearNoise"] = j["nearNoise"]
-            notes = FC.noise_notes(j, poor)
-            if notes:
-                out["noiseNotes"] = notes
+            if poor and j["scanWorse"]:
+                out["scanWorse"] = j["scanWorse"]
         if poor:
-            out["warning"] = (f"χ²/dof {sol['fit']} over {POOR:g}: this simple model does not explain the part — warping, a lifted corner or a poor alignment. "
-                              "Do not trust the offsets: look at the outliers and the deviation map, fix the cause, measure again.")
+            out["warning"] = {"reason": "poorFit", "fit": sol["fit"], "limit": POOR}
         else:
             km = keymap(s["slicer"])
             out["slicer"] = {"keymap": km["id"], "changes": FC.slicer_changes(cs, km, s["current"])}
         if a.get("calibrate"):
             if poor or not (sol["hole"]["determined"] and sol["contour"]["determined"]):
                 out["calibrated"] = False
-                out["calibrateWhy"] = "Only a run that fits well and separates the hole and contour offsets becomes the printer's calibration."
+                out["calibrateWhy"] = "poorOrNotSeparated"
             else:
                 hole, shaft = round(2 * sol["hole"]["value"], 3), round(2 * sol["contour"]["value"], 3)
                 fit = getattr(session, "fit", None)
@@ -178,8 +175,8 @@ def bind(session):
                     # The printer's fit calibration is another add-on's to
                     # keep (its fit tool): the values are handed over.
                     out["calibrated"] = False
-                    out["calibrateWhy"] = "This run is good, but the printer's fit calibration is not kept here."
-                    out["calibrateNext"] = f"fit {{ action: \"calibrate\", hole: {hole:g}, shaft: {shaft:g} }} sets it (diametral mm, from this run)."
+                    out["calibrateWhy"] = "notKeptHere"
+                    out["calibrateValues"] = {"hole": hole, "shaft": shaft}
         return out
 
     def last_good(fs):
@@ -204,8 +201,7 @@ def bind(session):
                     f.write(FC.ini_fragment(ch, km, f"Print fit run {run['n']} ({run['at']}), from a scan of {run['scan']}"))
                 else:
                     json.dump({"run": run["n"], "keymap": km["id"], "changes": ch, "corrections": run["corrections"]}, f, indent=1)
-            return {"file": {"path": path, "name": os.path.basename(path)}, "changes": ch,
-                    "note": "Added to the values in use (fit_scan_setup current); paste them into the slicer's process or filament, or let slicer_presets carry them."}
+            return {"file": {"path": path, "name": os.path.basename(path)}, "changes": ch}
         if what == "stl":
             ref, V, F = reference_in_build(fs)
             _r, _V, _F, f = features(fs)
@@ -217,8 +213,7 @@ def bind(session):
             stem = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in os.path.splitext(ref["name"])[0])
             path = a.get("path") or os.path.join(session.out_dir, f"{stem}-compensated.stl")
             W.write_stl(path, Vc, F)
-            return {"file": {"path": path, "name": os.path.basename(path)}, "applied": {k: round(v, 5) for k, v in c.items()},
-                    "note": "In the reference's own frame; print it with the slicer's compensations at zero, or the error is undone twice."}
+            return {"file": {"path": path, "name": os.path.basename(path)}, "applied": {k: round(v, 5) for k, v in c.items()}}
         raise ToolError("invalid_input", "what: ini, json or stl.")
 
     return {

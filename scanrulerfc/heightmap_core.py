@@ -394,10 +394,8 @@ def sparse_words(hit, g, scan_lo, scan_hi, on_plane, along):
         return None
     pct = round(100 * hit / cells, 1)
     u1, v1 = g["u0"] + g["cols"] * g["cell"], g["v0"] + g["rows"] * g["cell"]
-    third = f"height {r(scan_lo[2])}…{r(scan_hi[2])}" if on_plane else f"{along} {r(scan_lo[2])}…{r(scan_hi[2])}"
-    tail = " A box in world coordinates goes as box: { world: { min, max } }." if on_plane else ""
-    return {"hitPct": pct, "min": [r(x) for x in scan_lo], "max": [r(x) for x in scan_hi],
-            "note": f"Only {pct} % of the cells met the scan. In this map's frame the scan lies at u {r(scan_lo[0])}…{r(scan_hi[0])}, v {r(scan_lo[1])}…{r(scan_hi[1])}, {third}; the grid spans u {r(g['u0'])}…{r(u1)}, v {r(g['v0'])}…{r(v1)}.{tail}"}
+    return {"hitPct": pct, "min": [r(x) for x in scan_lo], "max": [r(x) for x in scan_hi], "third": "height" if on_plane else along,
+            "grid": {"u": [r(g["u0"]), r(u1)], "v": [r(g["v0"]), r(v1)]}}
 
 
 # ---- which cells the scan covers, without a ray each ----

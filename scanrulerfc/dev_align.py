@@ -296,11 +296,11 @@ def quality_warnings(res):
     out = []
     share = res.get("matchedShare")
     if share is not None and share < MIN_MATCHED_SHARE:
-        out.append(f"Only {share * 100:.0f} % of the sampled scan points found the reference within reach when the fit ended (under {MIN_MATCHED_SHARE * 100:.0f} %): the pose rests on a minority of the scan. Check the scan and the reference are the same part in the same units, or start from point pairs (mode points).")
+        out.append({"reason": "fewMatched", "matchedPercent": round(share * 100), "limitPercent": round(MIN_MATCHED_SHARE * 100)})
     if res.get("tied"):
-        out.append(f"{res['tied']} poses fitted equally well (the part turns onto itself, or nearly). The one that leaves the scan turned as it was opened ({res['tieTurnDeg']:.0f}°) was taken. If the scan was not opened in the reference's orientation, give three point pairs (mode points).")
+        out.append({"reason": "tiedPoses", "count": res["tied"], "turnDeg": round(res["tieTurnDeg"])})
     if res.get("converged") is False:
-        out.append(f"The best fit had not settled after {res.get('iterations')} passes: the pose is the best one seen, not a converged one. Run deviation_align again, or start from point pairs (mode points).")
+        out.append({"reason": "notSettled", "iterations": res.get("iterations")})
     return out
 
 

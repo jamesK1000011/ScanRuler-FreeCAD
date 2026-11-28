@@ -262,7 +262,7 @@ class Sheets(unittest.TestCase):
         out = b.build([sheet_step(1, 3), {"kind": "thicken", "id": 2, "name": "Thicken 2", "sheet": 1, "thickness": 2, "side": "out", "op": "new"}])
         r = out["results"][1]
         self.assertEqual(r["status"], "ok", r)
-        self.assertEqual(r["note"], "The wall along the sheet's edge is 2 mm at its thinnest, measured at 48 points.")
+        self.assertEqual(r["wall"], {"leastMm": 2.0, "points": 48})
         body = b.bodies[2]
         self.assertEqual(sorted(set(body["origins"].values())), [1, 2])
         self.assertEqual(round(b.volume_of(body["shape"])), 200)

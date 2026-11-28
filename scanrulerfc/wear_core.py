@@ -110,18 +110,15 @@ def tolerance_floor(s, noise=None):
     return {"mm": round(by_noise, 4), "by": "noise"} if by_noise > by_scatter else {"mm": round(by_scatter, 4), "by": "scatter"}
 
 
-def scatter_note(s, tolerance, noise=None, noise_from=None):
+def raise_to(s, tolerance, noise=None):
+    """The tolerance (mm, rounded up to 0.01) that clears the floor, or None
+    when the tolerance already clears it."""
     floor = tolerance_floor(s, noise)
     if not floor or tolerance >= floor["mm"]:
         return None
     import math
 
-    raise_to = math.ceil(floor["mm"] * 100 - 1e-9) / 100
-    if floor["by"] == "scatter":
-        return (f"the tolerance ({tolerance:g} mm) is under twice the scan's scatter off the worn regions ({s['mm']:g} mm): points past it may be scatter, "
-                f"not wear — raise it to about {raise_to:g} mm, or rescan finer")
-    return (f"the tolerance ({tolerance:g} mm) is under three times the scan noise ({noise['sigmaMm']:g} mm, {noise_from}): nothing finer is trustworthy on "
-            f"this scan, so points past it may be noise, not wear — raise it to about {raise_to:g} mm, or rescan finer")
+    return math.ceil(floor["mm"] * 100 - 1e-9) / 100
 
 
 def rebuild(V, ref, worn, keep, blend_mm, max_mm, mode="add"):
@@ -202,32 +199,30 @@ def seen_from_print(target, PV, max_mm, sample=20000):
 
 
 def blind_target(res, seen, tolerance, vertices):
-    """Words for a pre-warp whose target cannot see the print's error, or
-    None: the print's own points lie further from the target than the
+    """The facts of a pre-warp whose target cannot see the print's error
+    ({printLargest, targetLargest, vertices}), or None: the print's own points lie further from the target than the
     tolerance, and several times further than anything read at the
     target's vertices. Found live (run 2): a print 1 mm low over a pocket
     read rms 0, largest 0 and "stop: the print is within 0.05 mm" — the
     target, a CAD tessellation of 648 triangles, had no vertex there."""
     if seen["largest"] <= tolerance or seen["largest"] <= 3 * max(res["largest"], 1e-9):
         return None
-    return (f"The print's own points lie up to {seen['largest']:g} mm from the target, but at the target's {vertices} vertices the error reads {res['largest']:g} mm at most: "
-            "the error is between the target's vertices (a CAD tessellation has them on its edges and rims only), so this pre-warp does not correct it and its rms does not show it. "
-            "Open the target again as a mesh fine enough to carry the error (its edges no longer than the features to correct), align, and run again with fresh: true.")
+    return {"printLargest": seen["largest"], "targetLargest": res["largest"], "vertices": vertices}
 
 
 def stop_rule(runs, tolerance, max_runs=3):
-    """Whether to run the pre-warp again."""
+    """Whether to run the pre-warp again: {stop, why (a code), + its facts}."""
     if not runs:
-        return {"stop": False, "why": "no run yet"}
+        return {"stop": False, "why": "noRun"}
     last = runs[-1]
     if last["rms"] <= tolerance:
-        return {"stop": True, "why": f"the print is within {tolerance:g} mm RMS of the target"}
+        return {"stop": True, "why": "withinTolerance", "tolerance": tolerance}
     prev = runs[-2] if len(runs) > 1 else None
     if prev and last["rms"] > 0.8 * prev["rms"]:
-        return {"stop": True, "why": f"run {last['n']} gained less than a fifth on run {prev['n']} ({prev['rms']:g} → {last['rms']:g} mm RMS): what is left is not a shape error a pre-warp undoes — look at the print itself"}
+        return {"stop": True, "why": "gainedLessThanFifth", "previousRun": prev["n"], "previousRms": prev["rms"]}
     if len(runs) >= max_runs:
-        return {"stop": True, "why": f"{max_runs} runs made"}
-    return {"stop": False, "why": f"{last['rms']:g} mm RMS — print the pre-warped model, scan it, and run again"}
+        return {"stop": True, "why": "maxRuns", "maxRuns": max_runs}
+    return {"stop": False, "why": "runAgain"}
 
 
 def write_stl(path, V, F):

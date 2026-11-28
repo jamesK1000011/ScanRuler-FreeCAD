@@ -145,9 +145,9 @@ def _render():
         layer("reference", _agent_refusals(L.reference_layer), "The deviation reference part (blue) — drawn when asked for by name, as it lies on the scan.")
     if add_map is None:
         return
-    add_map("deviation", _agent_refusals(L.deviation_map), "The scan's deviation from the reference (ScanRuler), ±range: positive (red) excess material, negative (blue) material missing.")
+    add_map("deviation", _agent_refusals(L.deviation_map), "The scan's deviation from the reference (ScanRuler), ±range: positive (red) excess material, negative (blue) material missing; grey past the max distance, or unread. deviation_settings sets range and max distance.")
     add_map("deviation-reference", _agent_refusals(L.deviation_reference_map), "The deviation read on the reference (ScanRuler's map on the reference), signed as the scan's map — positive (red) excess material, negative (blue) material missing — and what was not scanned (grey).")
-    add_map("thickness", _agent_refusals(L.thickness_map), "The scan's wall thickness (ScanRuler), red thin.")
+    add_map("thickness", _agent_refusals(L.thickness_map), "The scan's wall thickness (ScanRuler) at each vertex, red thin, grey unread; the limit is thickness_settings limit.")
 
 
 def _wall():

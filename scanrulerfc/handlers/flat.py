@@ -269,14 +269,13 @@ def bind(session):
             f["alignment"] = {**f["alignment"], "origin": [f["alignment"]["origin"][0] / k["x"], f["alignment"]["origin"][1] / k["y"]]}
         f["objects"] = None
         detect(f, f["sensitivity"])
-        return {"calibration": {"source": "measured", "pxPerMm": rounded(ppm), "dpi": round(ppm["x"] * 25.4, 2)}, "chains": len(f["chains"]), "units": "mm", "scaledBy": round(1 / k["x"], 6),
-                "note": "Every place on the sheet is now this many times what it was: elements, notes and the alignment were scaled with it; chain numbers and flat_objects' numbers are new."}
+        return {"calibration": {"source": "measured", "pxPerMm": rounded(ppm), "dpi": round(ppm["x"] * 25.4, 2)}, "chains": len(f["chains"]), "units": "mm", "scaledBy": round(1 / k["x"], 6)}
 
     def flat_detect_edges(a):
         f = fl_state(session)
         _u, _s, _c, sec = sheet(session)
         if sec:
-            return {"chains": len(flat_chains(sec)), "note": "A section's cut is its edges, every one, in millimetres."}
+            return {"chains": len(flat_chains(sec))}
         return {"chains": detect(f, a.get("sensitivity", f["sensitivity"]))}
 
     def flat_edges(a):
@@ -445,8 +444,7 @@ def bind(session):
                 row["outline"] = [[rd(x, 3), rd(y, 3)] for x, y in o["outline"][:: max(1, len(o["outline"]) // 400)]]
             out.append(row)
         return {"units": units, "threshold": r["threshold"], "dark": r["dark"], "count": len(out), "objects": out[: a.get("limit", 100)],
-                **({"more": len(out) - a.get("limit", 100)} if len(out) > a.get("limit", 100) else {}),
-                "note": "In reading order: rows from the top of the sheet down, left to right. flat_profile takes them by number."}
+                **({"more": len(out) - a.get("limit", 100)} if len(out) > a.get("limit", 100) else {})}
 
     def flat_profile(a):
         import math
@@ -508,8 +506,7 @@ def bind(session):
 
         about_out = {"kind": r["kind"], **({"center": [round(float(x), 4) for x in about["center"]]} if r["kind"] == "radial" else
                                            {"origin": [round(float(x), 4) for x in about["origin"]], "dir": [round(float(x), 5) for x in about["dir"]]})}
-        return {"units": units, "about": about_out, "prominence": round(r["prominence"], 4), "sides": [side(sd) for sd in r["sides"]],
-                "note": "Radial: radius against angle about the centre; axial: distance from the axis, [0] left of its direction, [1] right."}
+        return {"units": units, "about": about_out, "prominence": round(r["prominence"], 4), "sides": [side(sd) for sd in r["sides"]]}
 
     def flat_note_add(a):
         f = fl_state(session)
@@ -680,8 +677,7 @@ def bind(session):
         except OSError as e:
             raise ToolError("failed", f"{path}: could not be written ({e.strerror or e}) — give a path in a folder that exists, or leave path out for the session's folder.")
         return {"file": {"path": path, "name": os.path.basename(path)}, "units": units, "width": W, "height": H,
-                "map": {"left": round(float(lo[0]), 4), "top": round(float(hi[1]), 4), "unitsPerPx": round(upp, 6),
-                        "note": "pixel (column c, row r from the top) is the sheet place [left + c·unitsPerPx, top − r·unitsPerPx]"},
+                "map": {"left": round(float(lo[0]), 4), "top": round(float(hi[1]), 4), "unitsPerPx": round(upp, 6)},
                 **({"grid": FC_nice(max(hi - lo) / 8)} if "grid" in show else {})}
 
     def flat_curvature(a):
@@ -738,7 +734,7 @@ def bind(session):
             for i in ids:
                 run = K.chain_run(chains[i], w, (scale["x"], scale["y"]), nrm[i] if nrm is not None else None)
                 if run is None:
-                    items.append({"chain": i, "tooShort": f"Chain {i} is too short to read: an open chain loses one window at each end."})
+                    items.append({"chain": i, "tooShort": True})
                     continue
                 runs.append(("chain", i, run))
                 items.append({"chain": i, **told(run, w)})

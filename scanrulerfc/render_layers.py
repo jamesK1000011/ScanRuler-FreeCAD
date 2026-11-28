@@ -56,10 +56,8 @@ def deviation_map(session, a):
     # ScanRuler's range, but never under the tolerance: a scan that sits
     # on the reference would otherwise spread its rounding over the colours.
     rng = max(float(d["range"] or 0), float(d["tolerance"] or 0), 1e-3)
-    side = "against the element " + str(d["target"]["ref"]) if d["source"] == "element" and d["target"] else "against the reference"
     return {"layers": [{"name": "scan", "V": sc.V, "F": sc.F, "values": v, "creases": False}], "unit": "mm", "cmap": "jet", "worst": "abs",
-            "range": [-rng, rng], "label": "DEVIATION",
-            "note": f"The scan {side}: red (positive) stands proud of it — excess material —, blue (negative) below — material missing; grey past the max distance ({d['maxDistance']:g} mm) or unread. deviation_settings sets range and max distance."}
+            "range": [-rng, rng], "label": "DEVIATION"}
 
 
 def deviation_reference_map(session, a):
@@ -73,8 +71,7 @@ def deviation_reference_map(session, a):
     v = np.repeat(np.asarray(got["values"], dtype=float), 3)
     rng = max(float(d["range"] or 0), float(d["tolerance"] or 0), 1e-3)
     return {"layers": [{"name": "reference", "V": V, "F": F, "values": v, "creases": True}], "unit": "mm", "cmap": "jet", "worst": "abs",
-            "range": [-rng, rng], "label": "ON THE REFERENCE",
-            "note": f"The reference read against the scan, signed as the scan's own map: red where the scan stands outside it (excess material), blue where the scan lies inside it (the part lacks material); grey where no scan lies under it within {d['maxDistance']:g} mm — unscanned, or missing."}
+            "range": [-rng, rng], "label": "ON THE REFERENCE"}
 
 
 def thickness_map(session, a):
@@ -88,6 +85,5 @@ def thickness_map(session, a):
     if t["values"] is None:
         raise ToolError("invalid_state", "No thickness map yet: thickness_measure first.")
     return {"layers": [{"name": "scan", "V": sc.V, "F": sc.F, "values": np.asarray(t["values"], dtype=float), "creases": False}], "unit": "mm", "cmap": "jet_r", "worst": "min",
-            "range": [float(t["low"]), float(t["high"])], "label": "THICKNESS",
-            "note": f"The scan's wall at each vertex ({t['method']}): red thin; grey unread. Limit {t['limit']:g} mm."}
+            "range": [float(t["low"]), float(t["high"])], "label": "THICKNESS"}
 

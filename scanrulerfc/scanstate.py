@@ -126,19 +126,20 @@ class Scan:
         }
 
     def warnings(self):
-        """What looks wrong with the scan as opened: a size that suggests the
-        wrong units, a mesh large enough to slow every tool, damaged vertices."""
+        """What looks wrong with the scan as opened, as records: tooSmall
+        (the size suggests the wrong units), tooLarge, manyTriangles (large
+        enough to slow every tool), droppedVertices (damaged vertices)."""
         out = []
         diag = float(np.linalg.norm(self.V.max(axis=0) - self.V.min(axis=0))) if len(self.V) else 0.0
         lo, hi = PLAUSIBLE_DIAG_MM
         if diag < lo:
-            out.append(f"The scan is only {diag:.4g} mm across (read as {self.units}) — a part this small is unlikely: if the file is in metres, centimetres or inches, open it again with units (m, cm or in).")
+            out.append({"reason": "tooSmall", "mm": float(f"{diag:.4g}"), "units": self.units})
         elif diag > hi:
-            out.append(f"The scan is {diag / 1000:.4g} m across (read as {self.units}) — a part this large is unlikely: if the file is not in {self.units}, open it again with the right units (mm, cm, m or in).")
+            out.append({"reason": "tooLarge", "m": float(f"{diag / 1000:.4g}"), "units": self.units})
         if len(self.F) > LARGE_TRIANGLES:
-            out.append(f"The scan has {len(self.F):,} triangles: fits, maps and best fits will be slow. mesh_reduce brings it down to a working size first.")
+            out.append({"reason": "manyTriangles", "triangles": int(len(self.F))})
         if self.dropped:
-            out.append(f"{self.dropped['vertices']} vertices were not numbers (NaN or infinite): they and the {self.dropped['faces']} triangles on them were dropped.")
+            out.append({"reason": "droppedVertices", "vertices": self.dropped["vertices"], "triangles": self.dropped["faces"]})
         return out
 
 

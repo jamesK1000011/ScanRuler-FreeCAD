@@ -166,10 +166,12 @@ def bind(session):
                 r = {"part": pl["part"]}
                 if sh is None:
                     r["checked"] = False
-                    r["why"] = "hardware without a body"
+                    r["why"] = "noBody"
                 elif len(sh.Faces) > FACES_MAX:
                     r["checked"] = False
-                    r["why"] = f"{len(sh.Faces)} faces (a mesh brought in as a body): rebuild it from features to check it"
+                    r["why"] = "tooManyFaces"
+                    r["faces"] = len(sh.Faces)
+                    r["limit"] = FACES_MAX
                 elif there:
                     import Part
 
@@ -189,10 +191,8 @@ def bind(session):
                         r["clear"] = True
                     elif how == "overlaps":
                         r["overlapsInPlace"] = True
-                        r["note"] = "Overlaps a part already there where it sits: an interference fit, or the model is wrong (two bodies in the same place). The way in was not swept."
                     else:
                         r["blockedShortBy"] = round(hit_at, 2)
-                        r["note"] = f"Runs into a part already there {hit_at:.1f} mm short of its place: another way in, or an earlier step for this part."
                 else:
                     r["clear"] = True
                 r["move"] = [round(float(x), 3) for x in move]
@@ -282,8 +282,7 @@ def bind(session):
         lint = {f"step {r + 1}": MC.lint(s.get("text") or "", m["style"]) for r, s in enumerate(m["steps"])}
         lint = {k2: v for k2, v in lint.items() if v}
         return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "steps": len(m["steps"]), "pictures": len(pictures),
-                **({"lint": lint} if lint else {}),
-                "note": "One HTML page with its pictures inside: open it in a browser, print it to PDF. manual_check first if the ways in are not checked."}
+                **({"lint": lint} if lint else {})}
 
     return {
         "manual_plan": manual_plan,

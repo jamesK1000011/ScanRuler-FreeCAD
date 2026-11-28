@@ -426,7 +426,7 @@ def circle_from_points(points):
         # scatter says nothing about the form — there is none to read.
         out.update(sigma=None, formError=None, residualMin=None, residualMax=None)
     if n < CIRCLE_SURE_POINTS:
-        out["warning"] = f"A circle through {n} points: {'they define it exactly, so it has no form error or scatter to read' if n == 3 else 'too few to judge its form'} — pick {CIRCLE_SURE_POINTS} or more places round it for a sigma and form error worth reading."
+        out["warning"] = {"reason": "fewPoints", "points": n, "exact": n == 3, "sure": CIRCLE_SURE_POINTS}
     return out
 
 

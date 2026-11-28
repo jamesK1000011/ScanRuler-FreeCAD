@@ -79,14 +79,6 @@ class Shadow(unittest.TestCase):
         self.assertEqual(SH.shadow_loops(V, F, side, 0.1)[0], [])
 
 
-class Next(unittest.TestCase):
-    def test_the_pad_call_names_the_labels_that_came_out(self):
-        from scanrulerfc.handlers import sections as H
-
-        self.assertEqual(H.pad_next("Body002", "MidProfile"), 'pd_pad { body: "Body002", sketch: "MidProfile", length } stands it up.')
-        self.assertIn('"Gehäuse"', H.pad_next("Gehäuse", "Mid sketch"))
-
-
 class Slice(unittest.TestCase):
     """ScanRuler's tests/section.test.ts, sliceMesh."""
 

@@ -58,7 +58,7 @@ class Core(unittest.TestCase):
         s = W.scatter(V, ref, [DENT], 2.0)
         self.assertLess(s["mm"], 0.03)
         self.assertEqual(W.tolerance_floor(s)["by"], "scatter")
-        self.assertIsNotNone(W.scatter_note(s, 0.01))
+        self.assertIsNotNone(W.raise_to(s, 0.01))
         self.assertEqual(W.tolerance_floor(s, {"sigmaMm": 0.05})["by"], "noise")
         V2, moved, largest = W.rebuild(V, ref, [DENT], [], 1.0, 2.0)
         self.assertGreater(moved, 10)
@@ -91,7 +91,7 @@ class Core(unittest.TestCase):
         runs = [{"n": 1, "rms": res["rms"]}]
         self.assertFalse(W.stop_rule(runs, 0.01)["stop"])
         runs.append({"n": 2, "rms": 0.9 * res["rms"]})
-        self.assertIn("less than a fifth", W.stop_rule(runs, 0.01)["why"])
+        self.assertEqual(W.stop_rule(runs, 0.01)["why"], "gainedLessThanFifth")
         self.assertTrue(W.stop_rule([{"n": 1, "rms": 0.005}], 0.01)["stop"])
 
     def test_a_target_with_vertices_on_its_edges_only_is_said_to_be_blind(self):
@@ -111,9 +111,7 @@ class Core(unittest.TestCase):
         seen = W.seen_from_print(W.surface(TV, TF), PV, 2.0)
         self.assertAlmostEqual(seen["largest"], 1.0, places=6)
         words = W.blind_target(res, seen, 0.05, len(TV))
-        self.assertIn("up to 1 mm from the target", words)
-        self.assertIn("8 vertices", words)
-        self.assertIn("fresh: true", words)
+        self.assertEqual(words, {"printLargest": 1.0, "targetLargest": 0.0, "vertices": 8})
         # A target that sees the error (the swell above) gets no such words.
         TV2, TF2 = box_mesh(30, 20, 10, n=20)
         swollen = np.asarray(TV2, float) * 1.01

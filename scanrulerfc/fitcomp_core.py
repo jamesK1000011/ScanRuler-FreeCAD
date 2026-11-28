@@ -409,29 +409,34 @@ def _r(v, d=3):
 def corrections(sol):
     out = []
 
-    def judge(q, e, step, base, words):
+    def judge(q, e, step, base):
         off = e["value"] - base
         if not e["determined"]:
-            out.append({"quantity": q, "read": _r(e["value"], 4), "se": _r(e["se"], 4), "change": False, "why": f"not separable on this part: {words}"})
+            out.append({"quantity": q, "read": _r(e["value"], 4), "se": _r(e["se"], 4), "change": False, "why": "notSeparable"})
             return
         big = abs(off) >= max(3 * e["se"], step)
-        why = (f"{_r(abs(off) / e['se'], 1)} standard errors from {'true scale' if base == 1 else 'zero'}" if big
-               else f"under the {'0.1 %' if base == 1 else '0.02 mm'} worth changing" if abs(off) < step else f"within what this scan resolves (±{_r(3 * e['se'], 4)})")
-        out.append({"quantity": q, "read": _r(e["value"], 4), "se": _r(e["se"], 4), "change": bool(big), "why": why})
+        if big:
+            why = {"why": "standardErrors", "standardErrors": _r(abs(off) / e["se"], 1), "from": "trueScale" if base == 1 else "zero"}
+        elif abs(off) < step:
+            why = {"why": "underStep", "step": step}
+        else:
+            why = {"why": "withinResolution", "resolves": _r(3 * e["se"], 4)}
+        out.append({"quantity": q, "read": _r(e["value"], 4), "se": _r(e["se"], 4), "change": bool(big), **why})
 
     sx, sy = sol["scale"]["x"], sol["scale"]["y"]
     xy = {"value": (sx["value"] + sy["value"]) / 2, "se": math.hypot(sx["se"], sy["se"]) / 2, "determined": sx["determined"] and sy["determined"]}
-    judge("scaleXY", xy, STEP_SCALE, 1, "scale needs features far apart (hole centres) or of different sizes")
-    judge("scaleZ", sol["scale"]["z"], STEP_SCALE, 1, "Z scale needs two or more flat floors or tops at different heights")
-    judge("contour", sol["contour"], STEP_MM, 0, "the contour offset needs outer walls or bosses beside features that pin the scale")
-    judge("hole", sol["hole"], STEP_MM, 0, "the hole offset needs at least one hole")
+    judge("scaleXY", xy, STEP_SCALE, 1)
+    judge("scaleZ", sol["scale"]["z"], STEP_SCALE, 1)
+    judge("contour", sol["contour"], STEP_MM, 0)
+    judge("hole", sol["hole"], STEP_MM, 0)
     f = sol["foot"]
     if f:
         big = abs(f["value"]) >= max(3 * f["se"], STEP_MM)
-        out.append({"quantity": "foot", "read": _r(f["value"], 4), "se": _r(f["se"], 4), "change": big and f["value"] > 0,
-                    "why": "the first layer is not wider than the wall above it" if f["value"] <= 0 else f"{_r(f['value'] / f['se'], 1)} standard errors out" if big else "within what this scan resolves"})
+        why = ({"why": "firstLayerNotWider"} if f["value"] <= 0 else {"why": "standardErrors", "standardErrors": _r(f["value"] / f["se"], 1)} if big
+               else {"why": "withinResolution"})
+        out.append({"quantity": "foot", "read": _r(f["value"], 4), "se": _r(f["se"], 4), "change": big and f["value"] > 0, **why})
     else:
-        out.append({"quantity": "foot", "read": 0.0, "se": 0.0, "change": False, "why": "no wall stands on the bed in the scan"})
+        out.append({"quantity": "foot", "read": 0.0, "se": 0.0, "change": False, "why": "noWallOnBed"})
     return out
 
 
@@ -462,44 +467,39 @@ def slicer_changes(cs, keymap, current=None):
     return out
 
 
+# The words of a keymap's note codes, for the comment lines of an ini fragment.
+NOTE_WORDS = {
+    "contourMovesHoles": "PrusaSlicer moves holes with the contour: a contour change opens or closes holes the other way.",
+    "noHoleKey": "PrusaSlicer has no hole compensation: use fit.compensated_mesh to print the holes open.",
+    "noShrinkageKey": "Bambu Studio has no shrinkage setting: scale the object in X and Y by the percentage given.",
+    "recentReleasesOnly": "Recent OrcaSlicer releases only; check it is in your Filament > Advanced page.",
+    "scaleObjectZ": "Scale the object in Z by the percentage given.",
+}
+
+
 def ini_fragment(changes, keymap, header):
     lines = [f"; {header}", f"; {keymap['label']} keys" + (f" ({keymap['checked']})" if keymap.get("checked") else "")]
     for c in changes:
         if c["key"] and c["to"] is not None:
             lines.append(f"{c['key']} = {c['to']}%" if c["unit"] == "%" else f"{c['key']} = {c['to']}")
         elif c.get("note"):
-            lines.append(f"; {c['quantity']}: {c['note']}" + (f" ({c['to']}{c['unit']})" if c["to"] is not None else ""))
+            lines.append(f"; {c['quantity']}: {NOTE_WORDS.get(c['note'], c['note'])}" + (f" ({c['to']}{c['unit']})" if c["to"] is not None else ""))
     return "\n".join(lines) + "\n"
 
 
 LENGTHS = ("contour", "hole", "foot")
-WORDS = {"contour": "the contour offset", "hole": "the hole offset", "foot": "the elephant foot", "scaleXY": "the XY scale", "scaleZ": "the Z scale"}
 
 
 def judge_noise(cs, scatter, plan):
     if not plan and not scatter > 0:
         return None
     sigma = NC.at_least(scatter if scatter > 0 else 0.0, plan)
-    frm = (f"scanner {plan['profile']['name']}" if plan["source"] == "profile" else "measured on this scan") if plan and plan["sigmaMm"] >= scatter else "the run's scatter on flat faces"
+    frm = ("scanner" if plan["source"] == "profile" else "measured") if plan and plan["sigmaMm"] >= scatter else "scatter"
     near = [{"quantity": c["quantity"], "read": c["read"]} for c in cs if c["change"] and c["quantity"] in LENGTHS and abs(c["read"]) < NC.TRUST_FACTOR * sigma]
     worse = None
     if plan and plan.get("profile") and scatter >= NC.WELL_ABOVE * plan["profile"]["sigmaMm"]:
         worse = {"scatterMm": scatter, "usualMm": plan["profile"]["sigmaMm"], "scanner": plan["profile"]["name"]}
-    return {"sigmaMm": sigma, "from": frm, "nearNoise": near, "scanWorse": worse}
-
-
-def noise_notes(j, poor):
-    if not j:
-        return []
-    out = []
-    if j["nearNoise"]:
-        items = ", ".join(f"{WORDS[n['quantity']]} ({n['read']:g} mm)" for n in j["nearNoise"])
-        out.append(f"{items} {'is' if len(j['nearNoise']) == 1 else 'are'} under three times the scan noise ({j['sigmaMm']:g} mm, {j['from']}): averaged over many points, "
-                   "but finer than this scan is trusted for. Confirm on a second print or scan before changing the slicer.")
-    if poor and j["scanWorse"]:
-        w = j["scanWorse"]
-        out.append(f"The scan's scatter on the flat faces ({w['scatterMm']:g} mm) is well above the {w['usualMm']:g} mm {w['scanner']} usually gives: the scan may be what fits poorly. Rescan before blaming the printer.")
-    return out
+    return {"sigmaMm": sigma, "from": frm, **({"scanner": plan["profile"]["name"]} if frm == "scanner" else {}), "nearNoise": near, "scanWorse": worse}
 
 
 # ---- compensate ------------------------------------------------------------------------

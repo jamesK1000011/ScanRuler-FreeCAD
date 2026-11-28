@@ -733,13 +733,14 @@ def import_project(path):
                          "a FreeCAD document opens with File ▸ Open.")
     from .errors import ToolError
     from .project_import import load as load_project
+    from .project_import import not_loaded_text
 
     try:
         got = load_project(path, _hooks["runner"])
     except ToolError as e:
         _say(f"ScanRuler: {e.message}")
         return None
-    left = got["notLoaded"] + [f"{x['tool']}: {x['message']}" for x in got["errors"]]
+    left = [not_loaded_text(r) for r in got["notLoaded"]] + [f"{x['tool']}: {x['message']}" for x in got["errors"]]
     _say(f"ScanRuler: {got['project']} — scan {got['scan'] or 'not opened'}, {got['elements']} elements, "
          f"{got['sections']} sections" + (f", {got['reverse']['features']} Reverse engineer features" if got.get("reverse") else "") + "."
          + (" Not loaded: " + " ".join(left) if left else ""))

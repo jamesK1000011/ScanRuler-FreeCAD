@@ -86,17 +86,17 @@ def lookup(designation):
 
 SOURCES = [
     {"id": "traceparts", "label": "TraceParts", "kind": "catalogue", "url": lambda q: f"https://www.traceparts.com/en/search?Keywords={quote(q)}",
-     "terms": "Free account. Models are for your own design work; do not redistribute them."},
+     "terms": {"account": "free", "use": "ownDesign", "redistribute": False}},
     {"id": "mcmaster", "label": "McMaster-Carr", "kind": "catalogue", "url": lambda q: f"https://www.mcmaster.com/{quote('-'.join(q.split()))}/",
-     "terms": "CAD offered per product for designing with that product; do not redistribute."},
+     "terms": {"use": "designWithProduct", "redistribute": False}},
     {"id": "misumi", "label": "MISUMI", "kind": "catalogue", "url": lambda q: f"https://us.misumi-ec.com/vona2/result/?Keyword={quote(q)}",
-     "terms": "Account needed for CAD; for designing with MISUMI parts; do not redistribute."},
+     "terms": {"account": "needed", "use": "designWithProduct", "redistribute": False}},
     {"id": "printables", "label": "Printables", "kind": "library", "url": lambda q: f"https://www.printables.com/search/models?q={quote(q)}",
-     "terms": "Each model carries its own licence: read it on the model's page and record it when you take the file."},
+     "terms": {"licence": "perModel"}},
     {"id": "thangs", "label": "Thangs", "kind": "library", "url": lambda q: f"https://thangs.com/search/{quote(q)}?scope=all",
-     "terms": "Each model carries its own licence: read it on the model's page and record it when you take the file."},
+     "terms": {"licence": "perModel"}},
     {"id": "grabcad", "label": "GrabCAD Community", "kind": "library", "url": lambda q: f"https://grabcad.com/library?query={quote(q)}",
-     "terms": "Models for personal use under GrabCAD's terms unless the author says otherwise; do not redistribute."},
+     "terms": {"use": "personal", "unlessAuthorSays": True, "redistribute": False}},
 ]
 
 

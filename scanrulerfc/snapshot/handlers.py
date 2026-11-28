@@ -95,13 +95,11 @@ def scan_snapshot_wait(ctx, args=None):
         raise SnapshotError("invalid_input", "timeout (or timeoutSeconds): seconds to wait, a number from 1 to 600 (120 when left out).")
     t = max(0.0, min(float(WAIT_MAX), t))
     if holds_window():
-        return {"came": False, "waited": 0,
-                "note": "Not waited: this call runs on FreeCAD's own thread, and waiting here would hold the window still — the person could not press the camera key in it.",
-                "next": f"job_start {{ tool: \"scan_snapshot_wait\", arguments: {{ timeoutSeconds: {t:g} }}, wait: false }} waits beside the window; job_status {{ job }} reads it once the person has taken the shot. Or ask the person to take it, then scan_snapshot_latest."}
+        return {"came": False, "waited": 0, "heldWindow": True, "timeoutSeconds": t}
     got = _store(ctx).wait_next(t)
     if got is None:
-        return {"came": False, "note": f"No screenshot in {t:g} s — ask the person to press the camera key (ScanRuler toolbar, or Alt+Shift+S), then scan_snapshot_latest or wait again."}
-    return {"came": True, **about(got, 0), "next": "scan_snapshot_latest shows it."}
+        return {"came": False, "timeoutSeconds": t}
+    return {"came": True, **about(got, 0)}
 
 
 _told = {"stamp": None}

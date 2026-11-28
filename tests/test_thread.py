@@ -74,7 +74,7 @@ class Tables(unittest.TestCase):
         self.assertEqual((m6["major"], m6["pitch"], m6["minorInternal"]), (6, 1, 4.9175))
         self.assertAlmostEqual(T.lookup("1/4-20 UNC")["pitch"], 1.27)
         self.assertEqual(T.lookup("R 1/2")["taper"], 1 / 16)
-        self.assertIn("4 starts", T.lookup("Tr8x2")["note"])
+        self.assertEqual(T.lookup("Tr8x2")["note"]["starts"], 4)
         self.assertEqual(T.lookup("Ø6×1.75 print")["depthShare"], 0.3)
 
 

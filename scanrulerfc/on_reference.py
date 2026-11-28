@@ -145,10 +145,10 @@ def summary(values, area, centres, tolerance):
         out["withinTolerancePct"] = round(100 * float(a[within].sum()) / total, 1)
         k = int(np.nanargmax(v))
         if v[k] > 0:
-            out["mostExcess"] = {"mm": round(float(v[k]), 3), "at": [round(float(x), 2) for x in centres[k]], "note": "the scan stands outside the reference: material the part has over the model"}
+            out["mostExcess"] = {"mm": round(float(v[k]), 3), "at": [round(float(x), 2) for x in centres[k]]}
         k = int(np.nanargmin(v))
         if v[k] < 0:
-            out["mostMissing"] = {"mm": round(float(v[k]), 3), "at": [round(float(x), 2) for x in centres[k]], "note": "the scan lies inside the reference: material the part lacks here"}
+            out["mostMissing"] = {"mm": round(float(v[k]), 3), "at": [round(float(x), 2) for x in centres[k]]}
     if (~seen).any():
         # The largest unscanned stretch's middle, by area-weighted reading.
         miss = np.nonzero(~seen)[0]

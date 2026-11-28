@@ -28,30 +28,6 @@ def obj(props, required=()):
     return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
 
 
-def _note(v, internal, flank):
-    what = "bore" if internal is True else "boss" if internal is False else "thread"
-    if v["verdict"] == "none":
-        return (f"The {what} repeats, but no size in the families tried fits within tolerance — see candidates (detail: full), or try other families. "
-                "A worn, printed or non-standard thread reads this way.")
-    if v["verdict"] == "ambiguous":
-        sep = v["deciding"][0]["separation"] if v["deciding"] else "a little"
-        return f"This scan cannot tell {' from '.join(v['tied'])} apart. Ask the person for the first measurement in deciding; it separates them by {sep}."
-    best = v["best"]
-    flank_word = "" if flank == "high" else " The flank angle was not trusted on this pitch, so the form rests on pitch and diameter."
-    ruled = ""
-    if v["ruledOut"]:
-        one = len(v["ruledOut"]) == 1
-        by = []
-        for r in v["ruledOut"]:
-            for b in r["by"]:
-                w = "the flank angle" if b.startswith("flank") else "the taper" if "taper" in b else "the tooth depth"
-                if w not in by:
-                    by.append(w)
-        ruled = (f" {', '.join(r['designation'] for r in v['ruledOut'])} {'fits' if one else 'fit'} by pitch and diameter too and "
-                 f"{'was' if one else 'were'} set aside by {' and '.join(by)}.")
-    return f"{best['designation']} ({v['confidence']} confidence).{flank_word}{ruled}"
-
-
 def _axis(st, a):
     ax = a["axis"]
     if "element" in ax:
@@ -97,8 +73,7 @@ def bind(session):
             raise ToolError("failed", f"Under 20 scan points on the wall within {band:g} mm of radius {radius:g} mm: check the axis, or widen band.")
         if not T.is_thread(rd):
             return {"verdict": "none", "thread": False, **on,
-                    "reads": {"pitch": rd["pitch"], "contrast": rd["contrast"], "noise": rd["noise"], "strength": rd["strength"], "points": rd["points"]},
-                    "note": "No repeat stands clear of the scan's noise: a plain wall, or teeth the scan did not resolve (fine pitch, a coarse scanner)."}
+                    "reads": {"pitch": rd["pitch"], "contrast": rd["contrast"], "noise": rd["noise"], "strength": rd["strength"], "points": rd["points"]}}
         rng = rd["threaded"] or rd["span"]
         shape = T.read_shape(P, origin, d, radius, band, rng[0], rng[1], rd["pitch"])
         plan = noise.plan_now(session)
@@ -132,9 +107,8 @@ def bind(session):
                                   "consistent": c["consistent"], **({"against": c["against"]} if c["against"] else {})} for c in v["candidates"]]
             if shape:
                 out["tooth"] = shape["tooth"]
-        out["note"] = _note(v, rd["internal"], reading["flankConfidence"])
         if best and v["verdict"] == "match" and best["family"] in CUTS:
-            out["next"] = f"On the model: thread_cut {{ size: \"{best['designation'].replace('×', 'x')}\" }} on the matching hole (FreeCAD's PartDesign Hole)."
+            out["cutSize"] = best["designation"].replace("×", "x")
         st.setdefault("threads", []).append({"verdict": v["verdict"], "best": best["designation"] if best else None, "tied": v["tied"], "at": [round(float(x), 3) for x in origin]})
         return out
 

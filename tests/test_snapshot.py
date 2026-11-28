@@ -168,9 +168,8 @@ class TestHandlers(unittest.TestCase):
             out = H.scan_snapshot_wait(self.ctx, {"timeout": 30})
         self.assertLess(time.monotonic() - t0, 1)
         self.assertEqual((out["came"], out["waited"]), (False, 0))
-        self.assertIn("job_start", out["next"])
-        self.assertIn("timeoutSeconds: 30", out["next"])
-        self.assertIn("scan_snapshot_latest", out["next"])
+        self.assertTrue(out["heldWindow"])
+        self.assertEqual(out["timeoutSeconds"], 30)
 
     def test_a_worker_thread_or_no_freecad_holds_no_window(self):
         self.assertFalse(H.holds_window())  # no FreeCAD window in the plain tests
@@ -189,7 +188,6 @@ class TestHandlers(unittest.TestCase):
         th.join(3)
         self.assertTrue(res["came"])
         self.assertEqual(res["id"], s.id)
-        self.assertEqual(res["next"], "scan_snapshot_latest shows it.")
 
     def test_wait_holds_while_marking_up(self):
         s = self.st.add(shot())

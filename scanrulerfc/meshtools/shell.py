@@ -195,14 +195,3 @@ def thicken_mesh(V, F, thickness, side="in"):
     out = np.vstack([fi(F), bi(F)[:, [0, 2, 1]], np.array(wall, dtype=np.int64).reshape(-1, 3)])
     V2, F2, vmap = M.compact_edit(allV, out, n)
     return V2, F2, vmap, {"thickness": thickness, "side": side, "triangles": int(len(out) - len(F)), "rimEdges": len(rim), "relaxed": 0, "merged": 0}
-
-
-def hollow_status(r):
-    pct = f" ({100 * r['removed'] / r['volumeBefore']:.0f} %)" if r["volumeBefore"] else ""
-    return (f"Hollowed with a {r['thickness']:g} mm wall — {r['cavities']} {'cavity' if r['cavities'] == 1 else 'cavities'}, {r['removed']:.1f} mm³ of material out{pct}, "
-            f"an inner wall of {r['triangles']:,} triangles. Where the part is thinner than {2 * r['thickness']:g} mm it stays solid.")
-
-
-def thicken_status(r):
-    way = "outward" if r["side"] == "out" else "to both sides" if r["side"] == "both" else "inward"
-    return f"Thickened {r['thickness']:g} mm {way} — a second skin and a wall round {r['rimEdges']:,} open edges, {r['triangles']:,} triangles."

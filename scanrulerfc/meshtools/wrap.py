@@ -518,6 +518,5 @@ def wrap_mesh(V, F, gap, grow=0.0, edges="sharp", tolerance=None, progress=None)
     if grow == 0 and report["volume"] < 0.01 * float(np.prod(hi - lo)):
         open_ = M.closedness(F, len(V))["open"]
         if open_ > 0:
-            report["warning"] = (f"Little of the part is left: the mesh is open ({open_:,} open edges), and where an opening is wider than the gap the ball gets behind the surface, which then has no inside. "
-                                 "Close a gap wider than the widest opening, or grow it.")
+            report["warning"] = {"reason": "littleLeft", "openEdges": open_}
     return OV, OF, flags.astype(bool), report

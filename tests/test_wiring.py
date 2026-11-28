@@ -263,7 +263,7 @@ class ProjectImport(Fresh):
         self.assertEqual(calls[2][1], {"across": {"origin": [0, 0, 5], "normal": [0, 0, 1]}, "name": "Mid", "kind": "cut"})
         self.assertEqual((got["project"], got["scan"], got["elements"], got["sections"]), ("Bracket", "bracket.stl", 1, 1))
         self.assertIn(P.REVERSE_LATER, got["notLoaded"])
-        self.assertIn("needs FreeCAD", P.REVERSE_LATER)
+        self.assertEqual(P.REVERSE_LATER["why"], "needsKernel")
         self.assertIsNone(got["reverse"])
         self.assertEqual(len(got["notLoaded"]), 3)  # reverse, the line, the reference
 

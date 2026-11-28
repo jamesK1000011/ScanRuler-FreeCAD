@@ -40,8 +40,8 @@ class QA(unittest.TestCase):
         o = self.qa(V, F)
         self.assertEqual(o["rims"]["count"], 0)
         self.assertAlmostEqual(o["thickness"]["p50"], 4, delta=0.1)
-        self.assertEqual(o["thickness"]["axisFrom"], "the way most of the surface faces")
-        self.assertTrue(any("Closed skin" in n for n in o["notes"]))
+        self.assertEqual(o["thickness"]["axisFrom"], "surfaceMajority")
+        self.assertIn({"finding": "closedSkin"}, o["findings"])
         self.assertNotIn("tessellation", o)
         self.assertNotIn("sheet", o)
 
@@ -53,7 +53,7 @@ class QA(unittest.TestCase):
         V = V + np.random.default_rng(3).normal(0, 0.01, V.shape)
         o = self.qa(V, F, axis="z")
         self.assertGreater(o["thickness"]["tiltDeg"], 1)
-        self.assertTrue(any("apart" in n for n in o["notes"]))
+        self.assertTrue(any(f["finding"] == "facesNotParallel" for f in o["findings"]))
 
     def test_thin_shell(self):
         Vo, Fo = box_mesh(40, 30, 20, n=24)
@@ -63,7 +63,7 @@ class QA(unittest.TestCase):
         o = self.qa(V, F, axis="z")
         self.assertAlmostEqual(o["sheet"]["gauge"]["p50"], 2.0, delta=0.05)
         self.assertGreater(o["sheet"]["twoSkins"], 0.75)  # rays off the edges run diagonally
-        self.assertTrue(any("two skins 2.00 mm apart" in n and "reads the box" in n for n in o["notes"]), o["notes"])
+        self.assertIn({"finding": "sheetMetal", "readsBoxAlong": "z"}, o["findings"])
 
     def test_tube_and_cad(self):
         V, F = cylinder_mesh(5, 20, seg=64, rows=20, closed=False)

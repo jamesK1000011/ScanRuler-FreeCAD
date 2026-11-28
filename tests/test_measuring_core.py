@@ -265,7 +265,7 @@ class Session(unittest.TestCase):
         self.assertLess(r["symmetry"]["rms"], 0.05)
         self.assertGreater(r["symmetry"]["matched"], 0.8 * r["symmetry"]["sampled"])
         out = M.align_symmetry(st)
-        self.assertIn("Settled on the symmetry plane", out["note"])
+        self.assertIn("turned", out)
         V = st["scan"].V
         self.assertAlmostEqual(V[:, 0].min() + V[:, 0].max(), 0, delta=0.05)
 
@@ -276,8 +276,7 @@ class Session(unittest.TestCase):
         from scanrulerfc import symmetry as SY
 
         note = SY.partial_note({"rms": 0.0, "matched": 3968, "sampled": 4000})
-        self.assertIn("32 of 4000 samples (0.8 %)", note)
-        self.assertIn("seed", note)
+        self.assertEqual(note, {"reason": "partialMirror", "missing": 32, "missingPercent": 0.8})
         self.assertIsNone(SY.partial_note({"rms": 0.0, "matched": 4000, "sampled": 4000}))
         self.assertIsNone(SY.partial_note({"rms": 0.01, "matched": 3995, "sampled": 4000}))   # a few stray samples: a scan's edge
         # Through the search: an exact mirror plane gets no note, a loose one keeps its own.

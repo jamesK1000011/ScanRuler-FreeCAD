@@ -47,13 +47,11 @@ CAD = (".step", ".stp", ".iges", ".igs", ".brep", ".brp")
 MESH = (".stl", ".ply", ".obj", ".3mf", ".off")
 HOTSPOT_PATCHES = 8
 HOTSPOT_VERTICES = 12
-FEATURES_NOTE = "each feature patch is material missing or misplaced: model it or name it"
 # Scan and reference sizes further apart than this are not one part in one
 # unit; the factors a wrong unit gives, to name the likely one.
 SIZE_RATIO_LIMIT = 2.0
 UNIT_FACTORS = ((10.0, "centimetres read as millimetres, or the other way round"), (25.4, "inches read as millimetres, or the other way round"), (1000.0, "metres read as millimetres, or the other way round"))
 MEASURED_SHARE_WARN = 0.8
-SIGN_WORDS = "Sign: positive where the scan stands outside the reference (excess material on the part), negative inside it (material missing)."
 
 
 def obj(props, required=()):
@@ -147,7 +145,7 @@ def read_reference(session, a):
             V, F = tessellate(shape)
             kind = "cad"
             if units != "mm":
-                note = "A STEP, IGES or BREP file carries its own units: units is for mesh files."
+                note = "unitsIgnored"
         elif ext in MESH:
             try:
                 V, F = meshio.read(path, S.UNITS[units])
@@ -258,7 +256,6 @@ def describe(d):
         if a
         else None,
         "map": "ready" if map_values(d) is not None else "none",
-        "sign": SIGN_WORDS if d["source"] == "reference" else "Sign: positive on the element's material side past its surface (too much material), negative short of it (too little).",
         "stats": figures(d),
         "target": {"element": d["target"]["ref"], "side": "outward" if d["target"]["side"] == 1 else "inward", "facingDeg": d["target"]["facingDeg"]} if d["target"] else None,
         "settings": {
@@ -305,7 +302,7 @@ def map_warnings(d):
         return []
     share = s["measured"] / s["total"]
     if share < MEASURED_SHARE_WARN:
-        return [f"Only {share * 100:.0f} % of the scan's points have a reading within the search distance ({d['maxDistance']:g} mm); withinTolerancePct counts every point, so the rest count against it. A low share means the scan and the reference differ widely (wrong part, wrong units, a poor fit) or the search distance is too short (deviation_settings maxDistance)."]
+        return [{"reason": "fewMeasured", "measuredPercent": round(share * 100), "maxDistance": d["maxDistance"]}]
     return []
 
 
@@ -372,9 +369,9 @@ def bind(session):
         out = {"deviation": describe(d)}
         warn = []
         if ref["openEdges"]:
-            warn.append(f"The reference is not closed ({ref['openEdges']} open edges): the sign of a reading near a hole in it cannot be trusted.")
+            warn.append({"reason": "referenceOpen", "openEdges": ref["openEdges"]})
         if ref["note"]:
-            warn.append(ref["note"])
+            warn.append({"reason": ref["note"]})
         if warn:
             out["warnings"] = warn
         return out
@@ -424,7 +421,7 @@ def bind(session):
         d.update(align=res, scan=scan, version=getattr(scan, "version", None), source="reference", target=None)
         d.pop("volumeResult", None)
         measure_map(d, scan)
-        out = {"deviation": describe(d), "moved": "The scan's vertices were moved onto the reference by transform: every place on the scan now reads in the reference's frame. Moving the part again (align_*, scan_scale) drops this alignment and its map."}
+        out = {"deviation": describe(d), "moved": True}
         warn = quality_warnings(res) + map_warnings(d)
         if warn:
             out["warnings"] = warn
@@ -508,7 +505,7 @@ def bind(session):
         return {**patch_figures(p), "side": "outside" if p["extreme"] > 0 else "inside", "at": [r3(x) for x in p["at"]], "vertex": p["index"], "vertices": [int(x) for x in mem[::stride][:HOTSPOT_VERTICES]]}
 
     def features_out(f):
-        return {"count": f["count"], "shareOfExcess": r3(f["shareOfExcess"]), **({"note": FEATURES_NOTE} if f["count"] > 0 else {})}
+        return {"count": f["count"], "shareOfExcess": r3(f["shareOfExcess"])}
 
     def hot(a):
         scan = S.scan_of(session)
@@ -516,8 +513,7 @@ def bind(session):
         if a.get("on", "scan") == "reference":
             got = reference_reading(session)
             return {"on": "reference", "tolerance": d["tolerance"], "searchDistance": d["maxDistance"], "spacing": r3(got["spacing"]), "readings": int(len(got["values"])),
-                    **on_reference.summary(got["values"], got["area"], got["centres"], a.get("tolerance", d["tolerance"])),
-                    "note": "Read on the reference, signed as the map on the scan is: positive where the scan stands outside the reference (excess material on the part), negative where the scan lies inside it (the part lacks material there); unscanned where no scan surface facing its way lies under it within the search distance. view_render { map: \"deviation-reference\" } shows it."}
+                    **on_reference.summary(got["values"], got["area"], got["centres"], a.get("tolerance", d["tolerance"]))}
         values = map_values(d)
         if values is None:
             raise ToolError("invalid_state", "There is no deviation map to read — deviation_align measures one against the reference part, deviation_set_target one against an element.")
@@ -648,7 +644,7 @@ def bind(session):
         v = volume_deviation(ref["V"], ref["F"], scan.V, scan.F, R.identity(), tol, cell=a.get("cell"), within=within)
         out = volume_out(v, tol, a.get("regions", VOLUME_REGIONS), a.get("kinds") or KINDS)
         if v["scanOpenColumns"]:
-            out["scanOpen"] = f"The scan is open: {v['scanOpenColumns']} columns of cells read through its holes by the winding number, unsure where it does not say. ScanRuler closes such holes with the reference first; this port does not."
+            out["scanOpen"] = {"columns": v["scanOpenColumns"]}
         # Where the Surface Deviation page's Volume error section reads it;
         # cleared with the alignment it was found on.
         d["volumeResult"] = out

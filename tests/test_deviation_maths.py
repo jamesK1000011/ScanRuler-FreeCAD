@@ -448,7 +448,7 @@ class NearASymmetry(unittest.TestCase):
         self.assertLess(r["tieTurnDeg"], DA.TIE_TURN_DEG)
         err = np.linalg.norm(r["transform"].apply(scan) - true, axis=1).max()
         self.assertLess(err, 0.05)
-        self.assertTrue(any("fitted equally well" in w for w in DA.quality_warnings(r)))
+        self.assertTrue(any(w["reason"] == "tiedPoses" for w in DA.quality_warnings(r)))
 
     def test_rivals_refined_and_the_right_one_taken(self):
         surface, true, scan, N = _tray_scan(t_end=3.0)

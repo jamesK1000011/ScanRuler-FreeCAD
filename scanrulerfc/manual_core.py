@@ -75,25 +75,25 @@ def lint(text, style):
         n = i + 1
         w = _words(s)
         if len(w) > limits["maxWords"]:
-            out.append({"rule": "length", "level": "warn", "sentence": n, "message": f"Sentence {n} has {len(w)} words; keep instructions to {limits['maxWords']} or fewer."})
+            out.append({"rule": "length", "level": "warn", "sentence": n, "words": len(w), "limit": limits["maxWords"]})
         if limits["passive"] != "off":
             m = re.search(r"\b(is|are|was|were|be|been|being)\s+(\w+ed|\w+en|put|set|cut|held|made|done)\b", s, re.I)
             if m:
                 out.append({"rule": "passive", "level": limits["passive"], "sentence": n,
-                            "message": f"Sentence {n} reads passive (\"{m.group(1)} {m.group(2)}\"); say who does it, or start with the verb."})
+                            "found": f"{m.group(1)} {m.group(2)}"})
         body = re.sub(r"^(if|when|before|after|while)\b[^,]*,\s*", "", s, flags=re.I)
         bw = _words(body)
         first = bw[0].lower() if bw else None
         if limits["imperative"] and first and first not in ACTIONS and not re.match(r"^(do not|don't|caution|warning|note)\b", body, re.I):
-            out.append({"rule": "imperative", "level": "note", "sentence": n, "message": f"Sentence {n} starts with \"{bw[0]}\"; start an instruction with its verb."})
+            out.append({"rule": "imperative", "level": "note", "sentence": n, "starts": bw[0]})
         if limits["oneInstruction"]:
             verbs = [x for j, x in enumerate(bw) if x.lower() in ACTIONS and (j == 0 or re.match(r"^(and|then)$", bw[j - 1], re.I))]
             if len(verbs) > 1:
-                out.append({"rule": "one-instruction", "level": "warn", "sentence": n, "message": f"Sentence {n} gives {len(verbs)} instructions ({', '.join(verbs)}); give one per sentence."})
+                out.append({"rule": "one-instruction", "level": "warn", "sentence": n, "count": len(verbs), "verbs": verbs})
         lower = f" {s.lower()} "
         for bad, good in avoid.items():
             if f" {bad} " in lower or f" {bad}," in lower or f" {bad}." in lower:
-                out.append({"rule": "word", "level": "warn", "sentence": n, "message": f"Sentence {n}: write \"{good}\", not \"{bad}\"."})
+                out.append({"rule": "word", "level": "warn", "sentence": n, "found": bad, "use": good})
     return out
 
 
@@ -106,9 +106,9 @@ def check_plan(plan):
         for pl in st.get("place", []):
             nm = pl["part"]
             if nm not in names and nm not in built:
-                problems.append(f"Step {i + 1} places {nm!r}, which is not a part or a sub-assembly built before it.")
+                problems.append({"step": i + 1, "part": nm, "problem": "unknownPart"})
             if nm in placed:
-                problems.append(f"Step {i + 1} places {nm!r} again (step {placed[nm]} placed it).")
+                problems.append({"step": i + 1, "part": nm, "problem": "placedAgain", "firstStep": placed[nm]})
             placed[nm] = i + 1
         if st.get("sub"):
             built.add(st["sub"])

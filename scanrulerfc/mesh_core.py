@@ -201,74 +201,51 @@ def reduction_search(triangles, cap, tolerance, attempt, bisections=4, climb=RED
     return out
 
 
-REDUCE_STOPS = "it makes a hundred rounds at most and never a collapse that would turn a triangle over"
-
-
 def _off(row):
     return max(row["max"], row["backMax"])
 
 
 def reduce_words(report):
-    """mesh_reduce's note or warning, from the report's own numbers: every
-    count and distance in the words is a figure of the report (found live,
-    run 3: "brought down to the cap of 2000" beside triangles 2,142).
-    Returns {} when both the cap and the tolerance hold, else { "note" }
-    (nothing lighter holds, under the cap) or { "warning" }."""
+    """mesh_reduce's note or warning, as a record from the report's own
+    numbers. Returns {} when both the cap and the tolerance hold, else
+    { "note": {reason} } (nothing lighter holds, under the cap) or
+    { "warning": {reason, ...} }: capWon, decimationStops, toleranceWon,
+    noLighterFound."""
     st = report["settings"]
-    tol, cap = st["tolerance"], st["maxTriangles"]
+    cap = st["maxTriangles"]
     n, given = report["triangles"], report["inputTriangles"]
-    tries = report["tries"]
-    cut = f" (the search stopped at its {report['search']['seconds']:g} s)" if report.get("search", {}).get("ended") == "time" else ""
-    tries_said = f"{tries} {'try' if tries == 1 else 'tries'}{cut}"
     if given <= cap:
         if n >= given:
-            return {"note": f"No lighter mesh holds {tol:g} mm{cut}: this is the mesh as it is, {n} triangles. A larger tolerance lets triangles go."}
+            return {"note": {"reason": "noLighterHolds"}}
         return {}
     if report["capMet"]:
         if report["held"]:
             return {}
-        holds = report.get("holds")
-        if holds:
-            then = f"The lightest mesh found that holds {tol:g} mm has {holds['triangles']} triangles: mesh_reduce {{ maxTriangles: {holds['triangles']} }} makes that one; or a larger tolerance."
-        else:
-            then = f"No count under the {given} triangles it has was found to hold {tol:g} mm in {tries_said}: a larger tolerance, or a maxTriangles nearer {given}."
-        return {"warning": f"The cap won over the tolerance: brought down to {n} triangles (maxTriangles {cap}), this lies up to {_off(report):g} mm from the original (tolerance {tol:g} mm) — not a mesh to measure or model on. "
-                           f"{then} mesh_discard {{ what: \"reduced\" }} drops this one."}
-    # The cap is not kept: say the true count and why.
+        return {"warning": {"reason": "capWon", "offMm": _off(report)}}
+    # The cap is not kept: the true count and why.
     at = report.get("atCap")
     if at is None and n < given:
         # The try at the cap is the answer: it stopped above the cap, and holds.
-        return {"warning": f"maxTriangles {cap} could not be met: FreeCAD's decimation (Mesh.decimate) stops at {n} triangles on this mesh — {REDUCE_STOPS}. "
-                           f"What it leaves there holds the tolerance of {tol:g} mm, so this is that mesh: {n} triangles, {n - cap} over the cap. Where it stops depends on the mesh's own triangles: mesh_reduce after mesh_smooth or mesh_wrap may get further (not known until tried)."}
-    if at is None:
-        stopped = f"maxTriangles {cap} could not be met: FreeCAD's decimation (Mesh.decimate) gave no mesh back"
-    else:
-        stopped = (f"maxTriangles {cap} could not be met: FreeCAD's decimation (Mesh.decimate) stops at {at['triangles']} triangles on this mesh — {REDUCE_STOPS} — "
-                   f"and what it leaves there lies up to {_off(at):g} mm from the original (tolerance {tol:g} mm)")
+        return {"warning": {"reason": "decimationStops", "overCap": n - cap}}
+    stopped = {"decimationGaveNoMesh": True} if at is None else {"decimationStopsAt": at["triangles"], "atOffMm": _off(at)}
     if n < given:
-        floor = f", but not under about {at['triangles']}" if at is not None else ""
-        return {"warning": f"{stopped}. The tolerance won: this is the lightest mesh found that holds it, {n} triangles, {n - cap} over the cap. A larger tolerance lets it go lighter{floor}."}
-    return {"warning": f"{stopped}. No lighter mesh was found to hold {tol:g} mm in {tries_said}: this is the mesh as it is, {n} triangles, {n - cap} over the cap. A larger tolerance lets triangles go."}
+        return {"warning": {"reason": "toleranceWon", "overCap": n - cap, **stopped}}
+    return {"warning": {"reason": "noLighterFound", "overCap": n - cap, **stopped}}
 
 
 def reduce_applied_words(report):
     """mesh_apply_reduced's warning for a reduction that does not hold its
-    tolerance or is over its cap, from the same numbers; None when it
-    holds both."""
-    st = report["settings"]
-    tol, cap, n = st["tolerance"], st["maxTriangles"], report["triangles"]
-    said = []
+    tolerance or is over its cap, as a record from the same numbers; None
+    when it holds both."""
+    cap, n = report["settings"]["maxTriangles"], report["triangles"]
+    said = {}
     if not report.get("held", True):
-        holds = report.get("holds")
-        would = f"; {holds['triangles']} triangles would hold it (mesh_reduce {{ maxTriangles: {holds['triangles']} }})" if holds else ""
-        said.append(f"The reduction applied does not hold its tolerance: up to {_off(report):g} mm from the mesh it was made of (tolerance {tol:g} mm){would}.")
+        said["toleranceNotHeld"] = {"offMm": _off(report), **({"holdsTriangles": report["holds"]["triangles"]} if report.get("holds") else {})}
     if not report.get("capMet", n <= cap):
         at = report.get("atCap")
-        why = f": FreeCAD's decimation stops at {at['triangles']} on this mesh" if at else (": FreeCAD's decimation stops there on this mesh" if n < report["inputTriangles"] else ": no lighter mesh holds the tolerance")
-        said.append(f"The reduction applied has {n} triangles, over the maxTriangles of {cap} asked{why}{'; it holds its tolerance' if report.get('held', True) else ''}.")
-    if not said:
-        return None
-    return " ".join(said) + " mesh_undo puts the mesh it was made of back."
+        said["overCap"] = {"triangles": n, "cap": cap, "holdsTolerance": bool(report.get("held", True)),
+                           "why": "decimationStopsAt" if at else "decimationStops" if n < report["inputTriangles"] else "noLighterHolds", **({"stopsAt": at["triangles"]} if at else {})}
+    return said or None
 
 
 def mean_edge_length(V, F, samples=4096):

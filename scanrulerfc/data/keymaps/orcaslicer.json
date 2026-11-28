@@ -7,6 +7,6 @@
     "hole": { "key": "xy_hole_compensation", "section": "process", "kind": "add", "sign": 1 },
     "foot": { "key": "elefant_foot_compensation", "section": "process", "kind": "add", "sign": 1 },
     "scaleXY": { "key": "filament_shrink", "section": "filament", "kind": "percentMeasured" },
-    "scaleZ": { "key": "filament_shrinkage_compensation_z", "section": "filament", "kind": "percentMeasured", "note": "Recent OrcaSlicer releases only; check it is in your Filament > Advanced page." }
+    "scaleZ": { "key": "filament_shrinkage_compensation_z", "section": "filament", "kind": "percentMeasured", "note": "recentReleasesOnly" }
   }
 }

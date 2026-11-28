@@ -51,55 +51,90 @@ def read_licence(text):
 
 
 def compatible(upstream, chosen, modified=True, permission=False):
+    """{ok, why (a camelCase code), needs? (codes), + the licences it names}."""
     c = LICENCES[chosen]
     if not upstream:
-        return ({"ok": True, "why": "Its licence is unknown, and you said you have the author's permission.", "needs": ["credit the author"]} if permission
-                else {"ok": False, "why": "Its licence is unknown. Find it on the source page, or confirm you have the author's permission."})
+        return ({"ok": True, "why": "licenceUnknownPermission", "needs": ["creditAuthor"]} if permission
+                else {"ok": False, "why": "licenceUnknown"})
     u = LICENCES[upstream]
     if upstream == "ARR":
-        return ({"ok": True, "why": "All rights reserved, with the author's permission you confirmed.", "needs": ["credit the author"]} if permission
-                else {"ok": False, "why": "Its author reserved all rights: it can't be shared on, changed or not, without their permission."})
+        return ({"ok": True, "why": "reservedPermission", "needs": ["creditAuthor"]} if permission
+                else {"ok": False, "why": "reserved"})
     if modified and not u["adapt"]:
-        return {"ok": False, "why": f"{u['short']} allows sharing it only unchanged; a remix of it can't be shared. Leave it out, or ask its author."}
+        return {"ok": False, "why": "noRemix", "licence": u["short"]}
     if not u["commercial"] and c["commercial"]:
-        return {"ok": False, "why": f"{u['short']} forbids commercial use, and {c['short']} would allow it. Pick a NonCommercial licence (CC BY-NC or CC BY-NC-SA)."}
+        return {"ok": False, "why": "forbidsCommercial", "licence": u["short"], "chosen": c["short"]}
     if modified and u["shareAlike"]:
         same = upstream == chosen or (upstream == "CC-BY-SA-4.0" and chosen == "GPL-3.0-only")
         if not same:
-            extra = " (or GPL-3.0, which it allows one way)" if upstream == "CC-BY-SA-4.0" else ""
-            return {"ok": False, "why": f"{u['short']} is ShareAlike: a remix must go out under {u['short']}{extra}, not {c['short']}."}
+            return {"ok": False, "why": "shareAlike", "licence": u["short"], "orGpl": upstream == "CC-BY-SA-4.0", "chosen": c["short"]}
     if upstream == "GPL-3.0-only" and chosen != "GPL-3.0-only":
-        return {"ok": False, "why": f"GPL-3.0 work goes out under GPL-3.0, not {c['short']}."}
+        return {"ok": False, "why": "gplOnly", "chosen": c["short"]}
     if not modified and not u["adapt"]:
-        return {"ok": True, "why": f"{u['short']}, included unchanged under its own licence.", "needs": ["credit the author", f"keep it under {u['short']}, marked as such"]}
-    needs = [] if upstream == "CC0-1.0" else ["keep its copyright and licence notice"] if upstream == "MIT" else \
-        ["credit the author, link the source and the licence"] + (["say it was changed"] if modified else [])
-    return {"ok": True, "why": f"{u['short']} allows {'a remix' if modified else 'it'} under {c['short']}.", "needs": needs}
+        return {"ok": True, "why": "unchangedOwnLicence", "licence": u["short"], "needs": ["creditAuthor", "keepOwnLicence"]}
+    needs = [] if upstream == "CC0-1.0" else ["keepNotice"] if upstream == "MIT" else \
+        ["creditLinkSourceLicence"] + (["sayChanged"] if modified else [])
+    return {"ok": True, "why": "allowsRemix" if modified else "allows", "licence": u["short"], "chosen": c["short"], "needs": needs}
+
+
+def why_text(v):
+    """The words for a compatible() answer: for a refusal message (the
+    answers carry the code and its facts)."""
+    w = v["why"]
+    if w == "licenceUnknownPermission":
+        return "Its licence is unknown, and you said you have the author's permission."
+    if w == "licenceUnknown":
+        return "Its licence is unknown. Find it on the source page, or confirm you have the author's permission."
+    if w == "reservedPermission":
+        return "All rights reserved, with the author's permission you confirmed."
+    if w == "reserved":
+        return "Its author reserved all rights: it can't be shared on, changed or not, without their permission."
+    if w == "noRemix":
+        return f"{v['licence']} allows sharing it only unchanged; a remix of it can't be shared. Leave it out, or ask its author."
+    if w == "forbidsCommercial":
+        return f"{v['licence']} forbids commercial use, and {v['chosen']} would allow it. Pick a NonCommercial licence (CC BY-NC or CC BY-NC-SA)."
+    if w == "shareAlike":
+        extra = " (or GPL-3.0, which it allows one way)" if v.get("orGpl") else ""
+        return f"{v['licence']} is ShareAlike: a remix must go out under {v['licence']}{extra}, not {v['chosen']}."
+    if w == "gplOnly":
+        return f"GPL-3.0 work goes out under GPL-3.0, not {v['chosen']}."
+    if w == "unchangedOwnLicence":
+        return f"{v['licence']}, included unchanged under its own licence."
+    return f"{v['licence']} allows {'a remix' if w == 'allowsRemix' else 'it'} under {v['chosen']}."
+
+
+def problem_text(p):
+    """The words for one of plan()'s problems, for a refusal message."""
+    if p["problem"] == "noLicence":
+        return "No licence chosen yet: pack_setup { licence }."
+    if p["problem"] == "noAuthor":
+        return "No author (the copyright holder) yet: pack_setup { author }."
+    return f"{p['part']}: its author and source page are needed to credit it."
 
 
 def plan(s, upstream):
     credited, left_out, blocked, problems = [], [], [], []
     if not s.get("licence"):
-        problems.append("No licence chosen yet: pack_setup { licence }.")
+        problems.append({"problem": "noLicence"})
     if not (s.get("author") or "").strip():
-        problems.append("No author (the copyright holder) yet: pack_setup { author }.")
+        problems.append({"problem": "noAuthor"})
     for u in upstream:
         src = (u.get("source") or "").lower()
         if u.get("redistribute") is False or any(r in src for r in RESTRICTED_SOURCES):
             left_out.append({k: u[k] for k in ("part", "body", "url", "source") if u.get(k)} |
-                            {"why": "its licence or source doesn't allow sharing its files" if u.get("redistribute") is False else f"{u.get('source')}'s terms don't allow passing its files on"})
+                            {"why": "redistributeFalse" if u.get("redistribute") is False else "sourceTerms"})
             continue
         if not s.get("licence"):
             continue
         up = read_licence(u.get("licence"))
         v = compatible(up, s["licence"], u.get("modified", True), u.get("permission", False))
         if not v["ok"]:
-            blocked.append({"part": u["part"], "why": v["why"]})
+            blocked.append({"part": u["part"], **{k: x for k, x in v.items() if k not in ("ok", "needs")}})
         else:
             credited.append({**{k: u[k] for k in ("part", "title", "author", "url") if u.get(k)}, "licence": LICENCES[up]["short"] if up else "used with permission",
                              "needs": v.get("needs", []), "modified": u.get("modified", True)})
             if up and up != "CC0-1.0" and (not u.get("author") or not u.get("url")):
-                problems.append(f"{u['part']}: its author and source page are needed to credit it.")
+                problems.append({"problem": "creditNeedsAuthorAndSource", "part": u["part"]})
     return {"ok": not blocked and bool(s.get("licence")) and bool((s.get("author") or "").strip()), "licence": s.get("licence"),
             "credited": credited, "leftOut": left_out, "blocked": blocked, "problems": problems}
 
@@ -223,30 +258,30 @@ def scrub_text(text, t, users):
             text = re.sub(r"(<[^>]*\bkey\s*=\s*\"[^\"]*" + k0 + r"[^\"]*\"[^>]*\bvalue\s*=\s*\")([^\"]+)(\")", attr, text, flags=re.I)
             text = re.sub(r"(\b[\w-]*" + k0 + r"[\w-]*\s*=\s*\")([^\"]+)(\")", attr, text, flags=re.I)
 
-    line_key(SECRET, "access codes, keys, tokens or passwords emptied")
+    line_key(SECRET, "secretsEmptied")
     # A field named only "key" (an OctoPrint or PrusaLink API key in a
     # printer file), or one of the other secret names as the whole name
     # (red team 3, R3-8). Exact: "keyboard" or "monkey" stay.
-    line_key(BARE_SECRET, "access codes, keys, tokens or passwords emptied", exact=True)
-    line_key(SERIAL, "printer serial numbers emptied")
-    line_key(HOST, "printer addresses emptied")
+    line_key(BARE_SECRET, "secretsEmptied", exact=True)
+    line_key(SERIAL, "serialsEmptied")
+    line_key(HOST, "printerAddressesEmptied")
 
     def path(m):
         u = m.group(1) or m.group(2)
         if u:
             users.add(u)
-        t.add("absolute paths cut to the file name")
+        t.add("pathsShortened")
         return _base(m.group(0))
 
     text = PATH.sub(path, text)
     for u in list(users):
         if len(u) > 2:
             text, n = re.subn(r"\b" + re.escape(u) + r"\b", "user", text)
-            t.add("the user name replaced", n)
+            t.add("userNameReplaced", n)
     text, n = EMAIL.subn("<email>", text)
-    t.add("e-mail addresses removed", n)
+    t.add("emailsRemoved", n)
     text, n = PRIVATE_IP.subn("0.0.0.0", text)
-    t.add("local network addresses removed", n)
+    t.add("localAddressesRemoved", n)
     return text
 
 
@@ -263,7 +298,7 @@ def scrub_png(b, t):
         else:
             out.append(b[i:end])
         i = end
-    t.add("picture text and EXIF chunks removed", dropped)
+    t.add("pngTextRemoved", dropped)
     return b"".join(out)
 
 
@@ -282,7 +317,7 @@ def scrub_jpeg(b, t):
         else:
             out.append(b[i:i + 2 + n])
         i += 2 + n
-    t.add("picture EXIF, XMP and comments removed", dropped)
+    t.add("jpegMetadataRemoved", dropped)
     return b"".join(out)
 
 
@@ -290,7 +325,7 @@ def scrub_step(text, t, users):
     def fn(m):
         name, stamp, author, org, pre, sysn = m.groups()[:6]
         if author.replace("'", "").strip() or org.replace("'", "").strip():
-            t.add("STEP author and organisation emptied")
+            t.add("stepAuthorEmptied")
         return f"FILE_NAME('{_base(name)}','{stamp}',(''),(''),'{pre}','{sysn}','')"
 
     text = re.sub(r"FILE_NAME\s*\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*\(([^)]*)\)\s*,\s*\(([^)]*)\)\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)", fn, text, count=1)
@@ -303,10 +338,10 @@ def scrub_stl(b, t):
         text = b.decode("latin-1")
         named = re.sub(r"endsolid[^\n]*", "endsolid part", re.sub(r"^solid[^\n]*", "solid part", text, count=1, flags=re.I), flags=re.I)
         if named != text:
-            t.add("the STL solid's name made plain")
+            t.add("stlNameMadePlain")
         return named.encode("latin-1")
     if re.search(r"[\\/]|@|[A-Za-z]:\\", head):
-        t.add("the STL header blanked")
+        t.add("stlHeaderBlanked")
         return b"library-pack".ljust(80, b"\0") + b[80:]
     return b
 

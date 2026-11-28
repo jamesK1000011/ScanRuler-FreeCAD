@@ -70,7 +70,7 @@ class SparseDrum(unittest.TestCase):
         st = state_of(*drum())
         seg = M.scan_segment(st, {})
         self.assertEqual(seg["method"], "faces")
-        self.assertIn("sparse", seg["why"])
+        self.assertEqual("sparseCadMesh", seg["why"])
         self.assertEqual(seg["found"], 3)
         kinds = sorted(r["kind"] for r in seg["regions"])
         self.assertEqual(kinds, ["cylinder", "plane", "plane"])

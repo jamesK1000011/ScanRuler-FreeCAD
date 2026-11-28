@@ -142,6 +142,7 @@ def judge_limit(raw, limit, unit):
         v = {"deviation": dev, "over": over, "pass": over == 0, "allowance": f"limit {_in_unit(limit['max'], unit)}", "delta": f"Δ {_signed(dev, unit)}"}
         if over > 0:
             v["alarm"] = f"{_in_unit(over, unit)} over the limit"
+            v["side"] = "max"
         return v
     hi = limit["nominal"] + limit["plus"]
     lo = limit["nominal"] - limit["minus"]
@@ -150,8 +151,10 @@ def judge_limit(raw, limit, unit):
     v = {"deviation": dev, "over": over, "pass": over == 0, "allowance": f"nominal {_in_unit(limit['nominal'], unit)} +{_in_unit(limit['plus'], unit)} / −{_in_unit(limit['minus'], unit)}", "delta": f"Δ {_signed(dev, unit)}"}
     if over > 0:
         v["alarm"] = f"{_in_unit(over, unit)} over the upper limit"
+        v["side"] = "upper"
     elif over < 0:
         v["alarm"] = f"{_in_unit(-over, unit)} under the lower limit"
+        v["side"] = "lower"
     return v
 
 
@@ -180,8 +183,10 @@ def _sbare(v):
     return ("+" if v >= 0 else "") + _bare(v)
 
 
-def _invalid(label, why):
-    return {"label": label, "invalid": why}
+def _invalid(label, why, code, **facts):
+    """An invalid value: the words (the panel's and the report's) and, in
+    "rec", the same as a record for the tools' answers: {invalid: code, ...}."""
+    return {"label": label, "invalid": why, "rec": {"invalid": code, **facts}}
 
 
 def _spread(fit):
@@ -211,7 +216,13 @@ def _over_patch(plane, p):
 
 
 def _warn(ws):
-    return " ".join(ws) if ws else None
+    """The words of warnings given as (words, record) pairs."""
+    return " ".join(w for w, _r in ws) if ws else None
+
+
+def _wrec(ws):
+    """The records of warnings given as (words, record) pairs."""
+    return {"warning": [r for _w, r in ws]} if ws else {}
 
 
 def evaluate(type_id, fits, anchor=None, basic=None, surfaces=None):
@@ -222,42 +233,47 @@ def evaluate(type_id, fits, anchor=None, basic=None, surfaces=None):
     if type_id == "dist-point-point":
         a, b = ref_point(fits[0]), ref_point(fits[1])
         if a is None or b is None:
-            return _invalid("Distance", "A reference is not a point.")
+            return _invalid("Distance", "A reference is not a point.", "notPoint")
         cd = float(np.linalg.norm(b - a))
         d = b - a
         detail = f"ΔX {_sbare(d[0])} · ΔY {_sbare(d[1])} · ΔZ {_sbare(d[2])} mm"
+        delta = {"dx": round(float(d[0]), 3), "dy": round(float(d[1]), 3), "dz": round(float(d[2]), 3)}
         if fits[0]["kind"] == "sphere" and fits[1]["kind"] == "sphere" and anchor and anchor != "center":
             ra, rb = fits[0]["radius"], fits[1]["radius"]
             if normalize(d) is None:
-                return _invalid("Distance", "The two centers coincide.")
+                return _invalid("Distance", "The two centers coincide.", "centersCoincide")
             if anchor == "gap":
                 v = cd - ra - rb
-                return {"label": "Surface gap", "value": mm(v), "raw": v, "detail": detail, "warning": "The fitted spheres overlap — the gap is negative." if v < 0 else None}
+                return {"label": "Surface gap", "value": mm(v), "raw": v, "detail": detail, "warning": "The fitted spheres overlap — the gap is negative." if v < 0 else None,
+                        "rec": {**delta, **({"warning": [{"reason": "spheresOverlap"}]} if v < 0 else {})}}
             v = cd + ra + rb
-            return {"label": "Outer span", "value": mm(v), "raw": v, "detail": detail}
-        return {"label": "Center distance", "value": mm(cd), "raw": cd, "detail": detail}
+            return {"label": "Outer span", "value": mm(v), "raw": v, "detail": detail, "rec": delta}
+        return {"label": "Center distance", "value": mm(cd), "raw": cd, "detail": detail, "rec": delta}
     if type_id == "dist-point-axis":
         p, ax = ref_point(fits[0]), ref_axis(fits[1])
         if p is None or ax is None:
-            return _invalid("Distance to axis", "A reference is missing.")
+            return _invalid("Distance to axis", "A reference is missing.", "refMissing")
         foot = foot_on_line(p, ax["origin"], ax["dir"])
         t = param_on_line(p, ax["origin"], ax["dir"])
         v = float(np.linalg.norm(p - foot))
-        return {"label": "Distance to axis", "value": mm(v), "raw": v, "warning": "The perpendicular foot lies beyond the measured section of the axis." if abs(t) > ax["halfLength"] * EXTENT_MARGIN else None}
+        beyond = abs(t) > ax["halfLength"] * EXTENT_MARGIN
+        return {"label": "Distance to axis", "value": mm(v), "raw": v, "warning": "The perpendicular foot lies beyond the measured section of the axis." if beyond else None,
+                "rec": {"warning": [{"reason": "footBeyondAxis"}]} if beyond else {}}
     if type_id == "dist-point-plane":
         p, pl = ref_point(fits[0]), ref_plane(fits[1])
         if p is None or pl is None:
-            return _invalid("Distance to plane", "A reference is missing.")
+            return _invalid("Distance to plane", "A reference is missing.", "refMissing")
         d = float((p - np.asarray(pl["center"])) @ np.asarray(pl["normal"]))
         rng = _to_surface_range(d, pl)
-        out = {"label": "Distance to plane", "value": _sbare(d) + " mm", "raw": d, "detail": "Signed along the plane normal: + is outside the surface." + (f" To the measured surface itself {_sbare(rng[0])} to {_sbare(rng[1])} mm." if rng else ""), "warning": None if _over_patch(pl, _foot_on_plane(pl, p)) else "The projection falls outside the measured plane patch."}
+        out = {"label": "Distance to plane", "value": _sbare(d) + " mm", "raw": d, "detail": "Signed along the plane normal: + is outside the surface." + (f" To the measured surface itself {_sbare(rng[0])} to {_sbare(rng[1])} mm." if rng else ""), "warning": None if _over_patch(pl, _foot_on_plane(pl, p)) else "The projection falls outside the measured plane patch.",
+               "rec": {} if _over_patch(pl, _foot_on_plane(pl, p)) else {"warning": [{"reason": "projectionOutsidePatch"}]}}
         if rng:
             out["range"] = list(rng)
         return out
     if type_id == "dist-axis-axis":
         a, b = ref_axis(fits[0]), ref_axis(fits[1])
         if a is None or b is None:
-            return _invalid("Axis distance", "A reference is missing.")
+            return _invalid("Axis distance", "A reference is missing.", "refMissing")
         fold = acute_angle(a["dir"], b["dir"])
         detail = f"Axes {_deg(fold)} apart"
         if fold <= PARALLEL_MAX_DEG:
@@ -265,48 +281,49 @@ def evaluate(type_id, fits, anchor=None, basic=None, surfaces=None):
             t = param_on_line(a["origin"], b["origin"], b["dir"])
             ws = []
             if fold > PARALLEL_WARN_DEG:
-                ws.append(f"The axes are {_deg(fold)} off parallel — the value depends on where along the axes it is taken.")
+                ws.append((f"The axes are {_deg(fold)} off parallel — the value depends on where along the axes it is taken.", {"reason": "axesOffParallel", "deg": round(fold, 2)}))
             if abs(t) > b["halfLength"] * EXTENT_MARGIN:
-                ws.append("Measured beyond the fitted section of the second axis.")
+                ws.append(("Measured beyond the fitted section of the second axis.", {"reason": "beyondSecondAxis"}))
             v = float(np.linalg.norm(a["origin"] - foot))
-            return {"label": "Axis distance", "value": mm(v), "raw": v, "detail": detail, "warning": _warn(ws)}
+            return {"label": "Axis distance", "value": mm(v), "raw": v, "detail": detail, "warning": _warn(ws), "rec": {"apartDeg": round(fold, 2), **_wrec(ws)}}
         pa, pb, t1, t2 = closest_between_lines(a["origin"], a["dir"], b["origin"], b["dir"])
         if abs(t1) > a["halfLength"] * EXTENT_MARGIN or abs(t2) > b["halfLength"] * EXTENT_MARGIN:
-            return _invalid("Axis distance", f"The axes are {_deg(fold)} apart and their closest approach lies outside the measured sections.")
+            return _invalid("Axis distance", f"The axes are {_deg(fold)} apart and their closest approach lies outside the measured sections.", "closestApproachOutside", apartDeg=round(fold, 2))
         v = float(np.linalg.norm(pa - pb))
-        return {"label": "Axis distance", "value": mm(v), "raw": v, "detail": detail, "warning": f"The axes are {_deg(fold)} apart — this is the distance at their closest approach."}
+        return {"label": "Axis distance", "value": mm(v), "raw": v, "detail": detail, "warning": f"The axes are {_deg(fold)} apart — this is the distance at their closest approach.",
+                "rec": {"apartDeg": round(fold, 2), "warning": [{"reason": "closestApproach", "deg": round(fold, 2)}]}}
     if type_id == "dist-axis-plane":
         ax, pl = ref_axis(fits[0]), ref_plane(fits[1])
         if ax is None or pl is None:
-            return _invalid("Axis to plane", "A reference is missing.")
+            return _invalid("Axis to plane", "A reference is missing.", "refMissing")
         tilt = 90 - acute_angle(ax["dir"], pl["normal"])
         if tilt > PARALLEL_MAX_DEG:
-            return _invalid("Axis to plane", f"The axis is {_deg(tilt)} off parallel to the plane — there is no single distance. Use an angle dimension instead.")
+            return _invalid("Axis to plane", f"The axis is {_deg(tilt)} off parallel to the plane — there is no single distance. Use an angle dimension instead.", "axisNotParallel", offParallelDeg=round(tilt, 2))
         d = float((ax["origin"] - np.asarray(pl["center"])) @ np.asarray(pl["normal"]))
         ws = []
         if tilt > PARALLEL_WARN_DEG:
-            ws.append(f"The axis is {_deg(tilt)} off parallel — measured at the middle of its fitted section.")
+            ws.append((f"The axis is {_deg(tilt)} off parallel — measured at the middle of its fitted section.", {"reason": "axisOffParallel", "deg": round(tilt, 2)}))
         if not _over_patch(pl, _foot_on_plane(pl, ax["origin"])):
-            ws.append("The projection falls outside the measured plane patch.")
+            ws.append(("The projection falls outside the measured plane patch.", {"reason": "projectionOutsidePatch"}))
         rng = _to_surface_range(d, pl)
-        out = {"label": "Axis to plane", "value": _sbare(d) + " mm", "raw": d, "detail": f"To the measured surface itself {_sbare(rng[0])} to {_sbare(rng[1])} mm" if rng else None, "warning": _warn(ws)}
+        out = {"label": "Axis to plane", "value": _sbare(d) + " mm", "raw": d, "detail": f"To the measured surface itself {_sbare(rng[0])} to {_sbare(rng[1])} mm" if rng else None, "warning": _warn(ws), "rec": _wrec(ws)}
         if rng:
             out["range"] = list(rng)
         return out
     if type_id == "dist-plane-plane":
         a, b = ref_plane(fits[0]), ref_plane(fits[1])
         if a is None or b is None:
-            return _invalid("Plane distance", "A reference is missing.")
+            return _invalid("Plane distance", "A reference is missing.", "refMissing")
         fold = acute_angle(a["normal"], b["normal"])
         if fold > PARALLEL_MAX_DEG:
-            return _invalid("Plane distance", f"The planes are {_deg(fold)} apart — a distance between non-parallel planes has no meaning. Use an angle dimension instead.")
+            return _invalid("Plane distance", f"The planes are {_deg(fold)} apart — a distance between non-parallel planes has no meaning. Use an angle dimension instead.", "planesNotParallel", apartDeg=round(fold, 2))
         s = float((np.asarray(a["center"]) - np.asarray(b["center"])) @ np.asarray(b["normal"]))
         d = abs(s)
         ws = []
         if fold > PARALLEL_WARN_DEG:
-            ws.append(f"The planes are {_deg(fold)} off parallel — the value depends on which plane is measured from.")
+            ws.append((f"The planes are {_deg(fold)} off parallel — the value depends on which plane is measured from.", {"reason": "planesOffParallel", "deg": round(fold, 2)}))
         if not _over_patch(b, _foot_on_plane(b, np.asarray(a["center"], dtype=float))):
-            ws.append("The measured patches do not overlap — the distance is taken at the center of the first plane.")
+            ws.append(("The measured patches do not overlap — the distance is taken at the center of the first plane.", {"reason": "patchesNoOverlap"}))
         sa, sb = _spread(a), _spread(b)
         rng = None
         if sa and sb:
@@ -314,38 +331,40 @@ def evaluate(type_id, fits, anchor=None, basic=None, surfaces=None):
             sign = -1 if s < 0 else 1
             corners = [sign * (s + sa[i] * c - sb[j]) for i in (0, 1) for j in (0, 1)]
             rng = [min(corners), max(corners)]
-        out = {"label": "Plane distance", "value": mm(d), "raw": d, "detail": f"Planes {_deg(fold)} off parallel" + (f" · surface to surface {_bare(rng[0])} – {_bare(rng[1])} mm" if rng else ""), "warning": _warn(ws)}
+        out = {"label": "Plane distance", "value": mm(d), "raw": d, "detail": f"Planes {_deg(fold)} off parallel" + (f" · surface to surface {_bare(rng[0])} – {_bare(rng[1])} mm" if rng else ""), "warning": _warn(ws),
+               "rec": {"offParallelDeg": round(fold, 2), **_wrec(ws)}}
         if rng:
             out["range"] = rng
         return out
     if type_id == "angle-axis-axis":
         a, b = ref_axis(fits[0]), ref_axis(fits[1])
         if a is None or b is None:
-            return _invalid("Axis angle", "A reference is missing.")
+            return _invalid("Axis angle", "A reference is missing.", "refMissing")
         v = acute_angle(a["dir"], b["dir"])
         return {"label": "Axis angle", "value": _deg(v), "raw": v}
     if type_id == "angle-axis-plane":
         ax, pl = ref_axis(fits[0]), ref_plane(fits[1])
         if ax is None or pl is None:
-            return _invalid("Axis – plane angle", "A reference is missing.")
+            return _invalid("Axis – plane angle", "A reference is missing.", "refMissing")
         v = 90 - acute_angle(ax["dir"], pl["normal"])
         return {"label": "Axis – plane angle", "value": _deg(v), "raw": v}
     if type_id == "angle-plane-plane":
         a, b = ref_plane(fits[0]), ref_plane(fits[1])
         if a is None or b is None:
-            return _invalid("Plane angle", "A reference is missing.")
+            return _invalid("Plane angle", "A reference is missing.", "refMissing")
         v = angle_between(a["normal"], b["normal"])
-        return {"label": "Plane angle", "value": _deg(v), "raw": v, "detail": f"Supplement {_deg(180 - v)}" if v > 90 else None}
+        return {"label": "Plane angle", "value": _deg(v), "raw": v, "detail": f"Supplement {_deg(180 - v)}" if v > 90 else None,
+                "rec": {"supplementDeg": round(180 - v, 2)} if v > 90 else {}}
     if type_id == "size-diameter":
         f = fits[0]
         if not has_diameter(f):
-            return _invalid("Diameter", "The reference has no diameter.")
+            return _invalid("Diameter", "The reference has no diameter.", "noDiameter")
         rng = diameter_range(f)
         out = {"label": "Diameter", "value": mm(2 * f["radius"]), "raw": 2 * f["radius"], "detail": f"Gaussian mean · min {_bare(rng[0])} · max {_bare(rng[1])} mm from the radial extremes of the used points" if rng else None}
         if rng:
             out["range"] = list(rng)
         return out
-    return _invalid("Dimension", f'Unknown dimension type "{type_id}".')
+    return _invalid("Dimension", f'Unknown dimension type "{type_id}".', "unknownType", type=type_id)
 
 
 # ---- tolerances -------------------------------------------------------------
@@ -360,8 +379,9 @@ def _rotate(v, k, angle):
 
 
 def _weak_arc(fit, what):
+    """(words, record) of a weakly placed axis, or None."""
     if fit["kind"] in ("cylinder", "cone") and fit["coverage"] < WEAK_ARC_DEG:
-        return f"The {what} rests on only {round(fit['coverage'])}° of arc, so its axis is weakly placed."
+        return (f"The {what} rests on only {round(fit['coverage'])}° of arc, so its axis is weakly placed.", {"reason": "weakArc", "of": what, "coverageDeg": round(fit["coverage"])})
     return None
 
 
@@ -411,19 +431,21 @@ def _form(label, fit, surface=None):
     zone the fit took when it was made (a circle through picks), else the
     least-squares peak to peak, which only bounds it from above."""
     if fit is None:
-        return _invalid(label, "A reference is missing.")
+        return _invalid(label, "A reference is missing.", "refMissing")
     if fit["kind"] != FORM_KIND[label]:
-        return _invalid(label, f"{label} is a property of a {FORM_KIND[label]}.")
+        return _invalid(label, f"{label} is a property of a {FORM_KIND[label]}.", "wrongKind", needs=FORM_KIND[label])
     if fit.get("formError") is None:
         if fit.get("kind") == "circle" and fit.get("usedPoints") == 3:
-            return _invalid(label, "Three points define the circle exactly: there is no form error to read. Pick six or more places round it.")
-        return _invalid(label, "The element carries no form error: it was constructed, not measured on the scan.")
+            return _invalid(label, "Three points define the circle exactly: there is no form error to read. Pick six or more places round it.", "threePointCircle")
+        return _invalid(label, "The element carries no form error: it was constructed, not measured on the scan.", "noFormError")
     from_surface = _zone_width(fit, surface) if surface is not None and len(surface) >= 4 else None
     width = from_surface if from_surface is not None else fit.get("zoneWidth")
     if width is not None:
         pts = len(surface) if from_surface is not None else fit.get("usedPoints", 0)
-        return {"label": label, "value": mm(width), "raw": width, "detail": f"Minimum zone · {pts:,} points · {mm(fit['formError'])} peak to peak about the best fit"}
-    return {"label": label, "value": mm(fit["formError"]), "raw": fit["formError"], "detail": f"Peak to peak about the best fit · {fit['usedPoints']:,} points"}
+        return {"label": label, "value": mm(width), "raw": width, "detail": f"Minimum zone · {pts:,} points · {mm(fit['formError'])} peak to peak about the best fit",
+                "rec": {"zone": "minimum", "points": int(pts), "peakToPeak": round(float(fit["formError"]), 3)}}
+    return {"label": label, "value": mm(fit["formError"]), "raw": fit["formError"], "detail": f"Peak to peak about the best fit · {fit['usedPoints']:,} points",
+            "rec": {"zone": "bestFit", "points": int(fit["usedPoints"])}}
 
 
 def _oriented(fit):
@@ -438,7 +460,7 @@ def _oriented(fit):
 def _orientation(label, basic, fits, surfaces):
     feat, datum = _oriented(fits[0]), _oriented(fits[1] if len(fits) > 1 else None)
     if not feat or not datum:
-        return _invalid(label, "A reference is missing.")
+        return _invalid(label, "A reference is missing.", "refMissing")
     f = -feat["dir"] if feat["dir"] @ datum["dir"] < 0 else feat["dir"]
     turn = ((basic % 180) + 180) % 180
     folded = 180 - turn if turn > 90 else turn
@@ -458,7 +480,7 @@ def _orientation(label, basic, fits, surfaces):
         else:
             pl = feat["plane"]
             raw = 2 * (abs(float(np.asarray(pl["basisU"]) @ zone)) * pl["extentU"] + abs(float(np.asarray(pl["basisV"]) @ zone)) * pl["extentV"])
-            ws.append("Read off the corners of the drawn patch — the feature has no measured surface.")
+            ws.append(("Read off the corners of the drawn patch — the feature has no measured surface.", {"reason": "patchCornersOnly"}))
     else:
         ax = feat["axis"]
         a = ax["origin"] - ax["dir"] * ax["halfLength"]
@@ -468,28 +490,29 @@ def _orientation(label, basic, fits, surfaces):
         if w:
             ws.append(w)
     detail = f"{off:.3f}° off parallel" if label == "Parallelism" else f"{off:.3f}° off square" if label == "Perpendicularity" else f"{off:.3f}° off the basic {basic:.2f}°"
-    return {"label": label, "value": mm(raw), "raw": raw, "detail": detail, "warning": _warn(ws)}
+    return {"label": label, "value": mm(raw), "raw": raw, "detail": detail, "warning": _warn(ws), "rec": {"offDeg": round(off, 3), **_wrec(ws)}}
 
 
 def _coaxiality(fits):
     feat = fits[0]
     datum = ref_axis(fits[1]) if len(fits) > 1 and fits[1] else None
     if not feat or not datum:
-        return _invalid("Coaxiality", "A reference is missing.")
+        return _invalid("Coaxiality", "A reference is missing.", "refMissing")
     centre = ref_point(feat) if feat["kind"] in ("sphere", "circle", "point") else None
     axis = None if centre is not None else ref_axis(feat)
     if centre is None and axis is None:
-        return _invalid("Coaxiality", "The feature has neither an axis nor a centre.")
+        return _invalid("Coaxiality", "The feature has neither an axis nor a centre.", "noAxisOrCentre")
     label = "Concentricity" if centre is not None else "Coaxiality"
     probes = [centre] if centre is not None else [axis["origin"] - axis["dir"] * axis["halfLength"], axis["origin"] + axis["dir"] * axis["halfLength"]]
     offs = [float(np.linalg.norm(p - foot_on_line(p, datum["origin"], datum["dir"]))) for p in probes]
     beyond = any(abs(param_on_line(p, datum["origin"], datum["dir"])) > datum["halfLength"] * EXTENT_MARGIN for p in probes)
     raw = 2 * max(offs)
-    ws = ["The feature reaches beyond the measured section of the datum axis."] if beyond else []
+    ws = [("The feature reaches beyond the measured section of the datum axis.", {"reason": "beyondDatumAxis"})] if beyond else []
     for w in (_weak_arc(feat, "feature"), _weak_arc(fits[1], "datum")):
         if w:
             ws.append(w)
-    return {"label": label, "value": f"Ø {mm(raw)}", "raw": raw, "detail": f"Centre {mm(offs[0])} off the datum axis" if centre is not None else f"Axis ends {mm(offs[0])} and {mm(offs[1])} off the datum axis", "warning": _warn(ws)}
+    return {"label": label, "value": f"Ø {mm(raw)}", "raw": raw, "detail": f"Centre {mm(offs[0])} off the datum axis" if centre is not None else f"Axis ends {mm(offs[0])} and {mm(offs[1])} off the datum axis", "warning": _warn(ws),
+            "rec": {**({"centreOffMm": round(offs[0], 3)} if centre is not None else {"endsOffMm": [round(offs[0], 3), round(offs[1], 3)]}), **_wrec(ws)}}
 
 
 def evaluate_tolerance(type_id, fits, basic=None, surfaces=None):
@@ -508,8 +531,8 @@ def evaluate_tolerance(type_id, fits, basic=None, surfaces=None):
         return _orientation("Perpendicularity", 90, fits, surfaces)
     if type_id == "orient-angularity":
         if basic is None or not math.isfinite(basic):
-            return _invalid("Angularity", "Type the basic angle the feature is drawn at.")
+            return _invalid("Angularity", "Type the basic angle the feature is drawn at.", "basicAngleNeeded")
         return _orientation("Angularity", basic, fits, surfaces)
     if type_id == "loc-coaxiality":
         return _coaxiality(fits)
-    return _invalid("Tolerance", f'Unknown tolerance type "{type_id}".')
+    return _invalid("Tolerance", f'Unknown tolerance type "{type_id}".', "unknownType", type=type_id)

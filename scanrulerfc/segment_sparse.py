@@ -94,7 +94,7 @@ def segment(g, min_area, max_rms, max_deg, box=None, method="auto"):
     if method == "faces":
         res = segment_faces(g, min_area, max_rms, box)
         res["method"] = "faces"
-        res["why"] = "asked for (method: faces)"
+        res["why"] = "asked"
         return res
     res = SEG.segment_planes(g, min_area, max_rms, max_deg, box)
     for r in res["regions"]:
@@ -107,7 +107,8 @@ def segment(g, min_area, max_rms, max_deg, box=None, method="auto"):
         return res
     alt = segment_faces(g, min_area, max_rms, box)
     alt["method"] = "faces"
-    alt["why"] = f"the vertex growing found nothing on a sparse, CAD-style mesh ({100 * share:.0f} % of its vertices sit on creases, with no vertices inside its faces to grow from): the triangles were grouped instead"
+    alt["why"] = "sparseCadMesh"
+    alt["creasePercent"] = round(100 * share)
     return alt
 
 

@@ -83,7 +83,7 @@ def describe(t):
         "settings": {k: t[k] for k in ("method", "maxThickness", "coneRays", "coneAngleDeg", "normalDeviationDeg", "low", "high", "bands", "limit", "maxPoints")},
     }
     if v is not None and sample is not None:
-        out["sampled"] = {"points": int(len(sample)), "of": int(len(v)), "note": "the statistics are over the points measured; the others take the thinnest reading among their neighbours"}
+        out["sampled"] = {"points": int(len(sample)), "of": int(len(v))}
     return out
 
 

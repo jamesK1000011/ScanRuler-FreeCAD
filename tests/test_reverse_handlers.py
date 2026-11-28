@@ -244,7 +244,7 @@ class Hardened(AtWork):
     def test_an_added_sketch_is_not_said_rolled_back(self):
         out = self.call("reverse_feature_add", features=[sketch_record(0, 0, 10, 10, "Base"), {"kind": "extrude", "name": "Block", "sketchId": 1, "extent": {"kind": "distance", "from": 0, "to": 10}, "op": "new"}])
         self.assertEqual([(r["name"], r["kind"], r["status"]) for r in out["added"]], [("Base", "sketch", "ok"), ("Block", "extrude", "ok")])
-        self.assertIn("note", out["added"][0])
+        self.assertIs(out["added"][0]["builtAlone"], False)
         self.call("reverse_feature_rollback", top=True)
         out = self.call("reverse_feature_add", feature=sketch_record(20, 0, 30, 10, "Above"))
         self.assertEqual(out["added"][0]["status"], "ok")
@@ -267,8 +267,8 @@ class Hardened(AtWork):
         stored = self.store.part()["features"][2]
         self.assertEqual(stored["body"], 2)
         self.assertEqual(stored["faces"], [{k: v for k, v in faces[1].items() if k != "index"}])
-        self.assertIn("reverse_feature_rollback", out["note"])
-        self.assertNotIn("note", self.call("reverse_feature_update", feature="Shell 1", set={"thickness": 2}))
+        self.assertIs(out["indexPicksKept"], True)
+        self.assertNotIn("indexPicksKept", self.call("reverse_feature_update", feature="Shell 1", set={"thickness": 2}))
 
     def test_refusals_say_what_to_do_next(self):
         self.block()

@@ -535,9 +535,7 @@ def volume_out(v, tolerance, regions=VOLUME_REGIONS, kinds=KINDS):
     if v["referenceOpen"]:
         ro = v["referenceOpen"]
         out["referenceOpen"] = {"columns": ro["columns"], "box": {"min": v3(ro["box"]["min"]), "max": v3(ro["box"]["max"])}}
-        out["warnings"] = [
-            f"The reference's mesh has a hole over {ro['columns']} column{'' if ro['columns'] == 1 else 's'} of cells, in ({', '.join(map(str, v3(ro['box']['min'])))})–({', '.join(map(str, v3(ro['box']['max'])))}): read from the columns beside it, so no lump stands on it, and no finer than that there."
-        ]
+        out["warnings"] = [{"reason": "referenceHole", "columns": ro["columns"]}]
     out["totals"] = {k: {"volume": _r(v["totals"][k]["volume"], 1), "share": _r(v["totals"][k]["share"], 2)} for k in KINDS}
     out["found"] = len(v["regions"])
     out["regions"] = [

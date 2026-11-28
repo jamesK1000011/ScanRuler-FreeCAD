@@ -102,8 +102,7 @@ def bind(session):
                          "shape": "solid" if sh.Solids else "face" if sh.Faces else "edge" if sh.Edges else "vertex"})
             shapes.append(sh)
         doc.recompute()
-        out = {"group": group.Label, "made": made, "style": style,
-               "note": "In the frame the scan is measured in now. Faces and edges here are references PartDesign can take (a sketch on a plane, a pad up to a face)."}
+        out = {"group": group.Label, "made": made, "style": style}
         if a.get("export"):
             path = a["export"] if os.path.isabs(a["export"]) else os.path.join(session.out_dir, a["export"])
             if not path.lower().endswith((".step", ".stp")):

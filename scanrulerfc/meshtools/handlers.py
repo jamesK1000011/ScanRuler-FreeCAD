@@ -36,7 +36,7 @@ def _rounded(d):
 def _edit(session, label, job, kind):
     V, F, _ = working(session)
     try:
-        V2, F2, _vmap, report, status = job(V, F)
+        V2, F2, _vmap, report = job(V, F)
     except BO.NeedsKernel as e:
         raise ToolError("unavailable", str(e))
     except M.MeshError as e:
@@ -45,7 +45,7 @@ def _edit(session, label, job, kind):
     ms = mt_state(session)
     ms["copy"] = (np.asarray(V2, dtype=float), np.asarray(F2, dtype=np.int64))
     ms["pending"].append(label)
-    return {"edit": {"text": label, "kind": kind, **_rounded(report)}, "status": status, "mesh": mesh_out(session)}
+    return {"edit": {"text": label, "kind": kind, **_rounded(report)}, "mesh": mesh_out(session)}
 
 
 def _closedness_refusal(V, F, why):
@@ -130,7 +130,7 @@ def mesh_densify(session, a):
 
     def job(V, F):
         V2, F2, vm, rep = DE.densify_mesh(V, F, max_edge)
-        return V2, F2, vm, rep, DE.status(rep)
+        return V2, F2, vm, rep
 
     return _edit(session, "densify", job, "densify")
 
@@ -152,9 +152,7 @@ def mesh_boolean(session, a):
     def job(V, F):
         V2, F2, vm, rep = BO.boolean_mesh(V, F, found, op)
         change = rep["volumeAfter"] - rep["volumeBefore"]
-        did = f"Took {names} out of the mesh" if op == "subtract" else f"Added {names} to the mesh" if op == "add" else f"Kept what the mesh and {names} share"
-        status = f"{did} — {'+' if change >= 0 else '−'}{abs(change):.1f} mm³, {rep['added']:,} triangles of surface {'it' if len(found) == 1 else 'they'} made."
-        return V2, F2, vm, {**rep, "solid": names, "volume": change}, status
+        return V2, F2, vm, {**rep, "op": op, "solid": names, "solids": len(found), "volume": change}
 
     return _edit(session, f"{op} {names}", job, "boolean")
 
@@ -184,9 +182,9 @@ def mesh_shell(session, a):
     def job(V, F):
         if doing == "hollow":
             V2, F2, vm, rep = SH.hollow_mesh(V, F, thickness)
-            return V2, F2, vm, {**rep, "mode": "hollow"}, SH.hollow_status(rep)
+            return V2, F2, vm, {**rep, "mode": "hollow", **({"removedPercent": round(100 * rep["removed"] / rep["volumeBefore"])} if rep["volumeBefore"] else {})}
         V2, F2, vm, rep = SH.thicken_mesh(V, F, thickness, side)
-        return V2, F2, vm, {**rep, "mode": "thicken"}, SH.thicken_status(rep)
+        return V2, F2, vm, {**rep, "mode": "thicken"}
 
     return _edit(session, doing, job, "shell")
 
@@ -210,15 +208,14 @@ def mesh_wrap(session, a):
     out = {"wrap": _wrap_out(rep)}
     if a.get("preview", True) is False:
         return {**out, **mesh_apply_wrap(session, {})}
-    status = f"Wrapped — {rep['shells']} shell{'' if rep['shells'] == 1 else 's'}, {rep['triangles']:,} triangles, {rep['bridgedArea']:.1f} mm² bridged. A preview beside the mesh: mesh_apply_wrap makes it the edited copy."
-    return {**out, "status": status}
+    return out
 
 
 def mesh_apply_wrap(session, a):
     w = mt_state(session).get("wrap")
     if w is None:
         raise ToolError("invalid_state", "There is no wrap — mesh_wrap makes one.")
-    out = _edit(session, "apply the wrap", lambda V, F: (w["V"], w["F"], None, {"triangles": int(len(w["F"]))}, "The wrap is the edited copy."), "wrap")
+    out = _edit(session, "apply the wrap", lambda V, F: (w["V"], w["F"], None, {"triangles": int(len(w["F"]))}), "wrap")
     mt_state(session)["wrap"] = None
     return out
 
@@ -254,10 +251,7 @@ def mesh_trim(session, a):
             text += f" The break is read at the mesh's vertices ({len(V):,} here): on a mesh with vertices only on its edges, mesh_densify first."
         raise ToolError("failed", text)
     mt_state(session)["piece"] = {"V": PV, "F": PF, "mating": mating, "gap": gap, "report": rep, "name": name, "solid": key}
-    dropped = f", {rep['dropped']} piece{'' if rep['dropped'] == 1 else 's'} on the other side of the break dropped" if rep["dropped"] else ""
-    status = (f"Trimmed {name} to the break — {rep['volume']:.1f} mm³, its mating face {rep['matingArea']:.1f} mm²"
-              f"{f', {offset:g} mm off the break' if offset > 0 else ', on the break'}{dropped}.")
-    return {"piece": {"name": name, "solid": key, "triangles": int(len(PF)), **_rounded(rep)}, "status": status}
+    return {"piece": {"name": name, "solid": key, "triangles": int(len(PF)), "offset": offset, **_rounded(rep)}}
 
 
 def _ctx(fn):

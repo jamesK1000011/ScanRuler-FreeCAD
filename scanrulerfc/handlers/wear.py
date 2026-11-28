@@ -119,7 +119,7 @@ def bind(session):
         spread = W.scatter(scan.V, ref, [t["region"] for t in worn], s["maxMm"])
         plan, answer = _noise(session)
         floor = W.tolerance_floor(spread, plan)
-        note = W.scatter_note(spread, s["tolerance"], plan, answer["from"] if answer else None)
+        raise_to = W.raise_to(spread, s["tolerance"], plan)
         out = {"reference": w["reference"], "tolerance": s["tolerance"]}
         if spread:
             out["scatter"] = spread["mm"]
@@ -127,8 +127,8 @@ def bind(session):
             out["scanNoise"] = answer
         if floor:
             out["floor"] = floor
-        if note:
-            out["note"] = note
+        if raise_to is not None:
+            out["raiseTo"] = raise_to
         out["regions"] = W.diff(scan.V, ref, worn, s["tolerance"], s["maxMm"])
         return out
 
@@ -149,9 +149,7 @@ def bind(session):
             return [{k: r[k] for k in ("name", "lost", "added", "pointsLost")} for r in rows]
 
         return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "moved": moved, "largestMoveMm": largest,
-                "before": brief(before), "after": brief(after),
-                "note": "In the frame the part is measured in now. A worn or dented surface comes back; a piece broken off, with no scan surface there, does not — model it from the reference.",
-                "next": "scan_open the file (discard: true) and wear_diff to read the repair; import_file brings it into the document as a body."}
+                "before": brief(before), "after": brief(after)}
 
     def wear_prewarp(a):
         w = wstate(session)
@@ -172,13 +170,12 @@ def bind(session):
         seen = W.seen_from_print(W.surface(ref["V"], ref["F"]), scan.V, w["settings"]["maxMm"])
         blind = W.blind_target(res, seen, w["settings"]["tolerance"], int(len(ref["V"])))
         if blind:
-            verdict = {"stop": False, "why": "the target's vertices do not show the print's error (see warning)"}
+            verdict = {"stop": False, "why": "targetBlind"}
         path = a.get("path") or os.path.join(session.out_dir, f"{_stem(ref['name'])}-prewarp-{run['n']}.stl")
         W.write_stl(path, V2, ref["F"])
         return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "run": run["n"], "rms": res["rms"], "largest": res["largest"],
                 **({"unread": res["unread"]} if res["unread"] else {}), "seenFromPrint": seen, "runs": [{"run": r["n"], "rms": r["rms"]} for r in w["runs"]],
-                "stop": verdict["stop"], "why": verdict["why"], **({"warning": blind} if blind else {}),
-                "note": "In the target's own frame, to print next. Starting the print is the person's call."}
+                **verdict, **({"warning": {"reason": "targetBlind", **blind}} if blind else {})}
 
     return {
         "wear_setup": wear_setup,

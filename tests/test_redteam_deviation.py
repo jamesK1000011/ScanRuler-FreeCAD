@@ -151,7 +151,7 @@ class DeviationState(unittest.TestCase):
         sc = S.state(s)["scan"]
         self.assertTrue(np.isfinite(sc.V).all())
         self.assertEqual(len(sc.V), len(self.V) - 1)
-        self.assertTrue(any("NaN" in w for w in sc.warnings()))
+        self.assertTrue(any(w["reason"] == "droppedVertices" for w in sc.warnings()))
         r = T["deviation_align"]({"mode": "auto"})
         self.assertTrue(np.isfinite(r["deviation"]["stats"]["rms"]))
 
@@ -172,7 +172,6 @@ class DeviationState(unittest.TestCase):
         st = r["deviation"]["stats"]
         self.assertGreater(st["mean"], 0.45)
         self.assertGreaterEqual(st["min"], 0.45)
-        self.assertIn("excess", r["deviation"]["sign"])
 
     def test_sign_excess_material_reads_positive_on_the_reference(self):
         from scanrulerfc import on_reference as R

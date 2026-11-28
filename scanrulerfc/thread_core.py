@@ -128,14 +128,14 @@ def _build():
         common = {"size": size, "major": r4(d), "pitch": r4(p), "tpi": tpi, "minorExternal": r4(d - 1.280654 * p), "minorInternal": r4(d - 1.280654 * p), "angle": 55, "depthShare": 0.6403}
         rows.append({"family": "bspp", "designation": f"G {size}", "taper": 0, **common})
         if tapered:
-            rows.append({"family": "bspt", "designation": f"R {size}", "taper": 1 / 16, "note": "R external, Rc tapered internal, Rp parallel internal (ISO 7-1)", **common})
+            rows.append({"family": "bspt", "designation": f"R {size}", "taper": 1 / 16, "note": {"external": "R", "taperedInternal": "Rc", "parallelInternal": "Rp", "standard": "ISO 7-1"}, **common})
     for d, pitches in TR:
         for p in pitches:
             ac = _tr_clearance(p)
             row = {"family": "tr", "size": f"Tr{d}", "designation": f"Tr{d}×{_trim(p)}", "major": d, "pitch": p, "minorExternal": r4(d - 2 * (p / 2 + ac)),
                    "minorInternal": r4(d - p), "angle": 30, "taper": 0, "depthShare": r4(0.5 + ac / p)}
             if d == 8 and p == 2:
-                row["note"] = "Common on 3D-printer lead screws as Tr8×8 (P2): 4 starts, 8 mm lead"
+                row["note"] = {"alsoAs": "Tr8×8 (P2)", "starts": 4, "lead": 8, "commonOn": "3D-printer lead screws"}
             rows.append(row)
     for size, din, tpi in ACME:
         d, p = din * INCH, INCH / tpi
@@ -674,16 +674,16 @@ def _score(row, rd, taper_read, pitch_tol):
         dev = abs(rd["flankAngle"] - row["angle"])
         sl = flank_slack(rd["pitch"])
         if dev > sl:
-            against.append(f"flank reads {_fmt(rd['flankAngle'])}°, the {LABEL[row['family']]} form is {row['angle']}°")
+            against.append({"reason": "flank", "read": float(_fmt(rd["flankAngle"])), "form": row["angle"], "family": LABEL[row["family"]]})
             penalty += (dev - sl) / 60
     if rd["depthShare"] is not None and rd["depthShare"] - rd["noise"] / rd["pitch"] > row["depthShare"] * DEPTH_SLACK:
-        against.append(f"the tooth reads {_fmt(rd['depthShare'])} of the pitch deep, deeper than the {LABEL[row['family']]} form's {_fmt(row['depthShare'])}")
+        against.append({"reason": "toothDepth", "read": float(_fmt(rd["depthShare"])), "form": float(_fmt(row["depthShare"])), "family": LABEL[row["family"]]})
         penalty += 0.3
     if taper_read == "tapered" and row["taper"] == 0:
-        against.append("the wall tapers; this thread is parallel")
+        against.append({"reason": "wallTapers"})
         penalty += 0.3
     if taper_read == "parallel" and row["taper"] > 0:
-        against.append("the wall is parallel; this thread tapers 1:16")
+        against.append({"reason": "wallParallel"})
         penalty += 0.3
     out = {"family": row["family"], "designation": row["designation"], "major": row["major"], "pitch": row["pitch"]}
     if row.get("tpi"):
@@ -711,18 +711,19 @@ def _minor_of(s):
 
 
 def _deciding(tied, rd):
+    """What would tell the tied sizes apart: [{measure (a code), expect
+    [{designation, ...}], separation, unit}], the most telling first."""
     out = []
 
     def every(f):
-        return [{"designation": s["designation"], "value": f(s)} for s in tied]
+        return [{"designation": s["designation"], **f(s)} for s in tied]
 
     if len({f"{s['pitch']:.4f}" for s in tied}) > 1:
         spread = max(s["pitch"] for s in tied) - min(s["pitch"] for s in tied)
         inch = any(s.get("tpi") for s in tied)
-        out.append(({"measure": "Count the crests over 25.4 mm (1 inch) with a ruler or a thread pitch gauge, or measure across 10 crests with calipers" if inch
-                     else "Measure across 10 crests with calipers (11 crests, 10 gaps), or try a thread pitch gauge",
-                     "expect": every(lambda s: f"{_fmt(10 * s['pitch'])} mm over 10 pitches" + (f", {s['tpi']:g} per inch" if s.get("tpi") else "")),
-                     "separation": f"{_fmt(10 * spread)} mm over 10 pitches"}, 10 * spread))
+        out.append(({"measure": "crestsOverInch" if inch else "acrossTenCrests",
+                     "expect": every(lambda s: {"over10Pitches": float(_fmt(10 * s["pitch"])), **({"tpi": s["tpi"]} if s.get("tpi") else {})}),
+                     "separation": float(_fmt(10 * spread)), "unit": "mm"}, 10 * spread))
 
     def d_of(s):
         return _minor_of(s) if rd["internal"] is True else s["major"]
@@ -730,20 +731,17 @@ def _deciding(tied, rd):
     ds = [d_of(s) for s in tied]
     spread = max(ds) - min(ds)
     if spread > 0.01:
-        where = ("the bore across its crests (the minor diameter) with pin gauges or the calipers’ inside jaws" if rd["internal"] is True
-                 else "the crests (the major diameter) with calipers, square across the thread")
-        out.append(({"measure": f"Measure {where}", "expect": [{"designation": s["designation"], "value": f"{_fmt(d_of(s))} mm"} for s in tied],
-                     "separation": f"{_fmt(spread)} mm"}, spread / 2 if spread < 0.1 else spread))
+        out.append(({"measure": "boreMinorDiameter" if rd["internal"] is True else "crestsMajorDiameter",
+                     "expect": every(lambda s: {"mm": float(_fmt(d_of(s)))}), "separation": float(_fmt(spread)), "unit": "mm"}, spread / 2 if spread < 0.1 else spread))
     angles = {s["angle"] for s in tied}
     if len(angles) > 1:
         sp = max(angles) - min(angles)
-        out.append(({"measure": "Hold a 55°/60° thread gauge (a screw pitch gauge marked for both, or a centre gauge) against the flanks and look for light",
-                     "expect": every(lambda s: f"{s['angle']}°"), "separation": f"{sp}°"}, sp / 20))
+        out.append(({"measure": "flankGauge", "expect": every(lambda s: {"angleDeg": s["angle"]}), "separation": sp, "unit": "deg"}, sp / 20))
     if len({s["taper"] for s in tied}) > 1:
         L = max(rd["length"], 10)
-        out.append(({"measure": f"Measure the {'bore' if rd['internal'] is True else 'crests'} at each end of the thread, {_fmt(L)} mm apart, and compare",
-                     "expect": every(lambda s: f"{_fmt(L / 16)} mm larger at one end" if s["taper"] > 0 else "the same at both ends"),
-                     "separation": f"{_fmt(L / 16)} mm"}, L / 16))
+        out.append(({"measure": "boreEnds" if rd["internal"] is True else "crestsEnds", "apartMm": float(_fmt(L)),
+                     "expect": every(lambda s: {"largerAtOneEndMm": float(_fmt(L / 16)) if s["taper"] > 0 else 0}),
+                     "separation": float(_fmt(L / 16)), "unit": "mm"}, L / 16))
     out.sort(key=lambda x: -x[1])
     return [x[0] for x in out]
 

@@ -205,7 +205,7 @@ class SheetPlays:
             refused = [c for c in made["report"]["cells"] if "refused" in c]
             out = {"id": step["id"], "status": "ok", "network": plain(made["report"])}
             if refused:
-                out["note"] = f"{len(refused)} cell{'' if len(refused) == 1 else 's'} not filled: {'; '.join(c['refused'] for c in refused)}."
+                out["notFilled"] = [c["refused"] for c in refused]
             results.append(out)
             return True
         return False
@@ -276,7 +276,7 @@ class SheetPlays:
         if made.get("wall"):
             said = wall_said(made["wall"], step["thickness"])
             if "note" in said:
-                r["note"] = said["note"]
+                r["wall"] = {"leastMm": float(_r2(made["wall"]["least"])), "points": made["wall"]["points"]}
             else:
                 self.step_warnings.append(said["warning"])
 

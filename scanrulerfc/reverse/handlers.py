@@ -385,7 +385,7 @@ def make_feature(store, part, given):
 
 
 def _result_out(r):
-    return {k: r[k] for k in ("status", "message", "warning", "note", "bodies", "edges", "took") if k in r}
+    return {k: r[k] for k in ("status", "message", "warning", "note", "wall", "skipped", "notFilled", "bodies", "edges", "took") if k in r}
 
 
 def build_answer(part, out, ids=None):
@@ -415,7 +415,7 @@ def _added_rows(part, out, made):
         elif place.get(i, 0) >= bar:
             row["status"] = "rolledBack"
         else:
-            row.update({"status": "ok", "note": "nothing is built for this feature alone; the feature that uses it shows whether it worked"})
+            row.update({"status": "ok", "builtAlone": False})
         added.append(row)
     return added
 
@@ -548,8 +548,7 @@ def handlers(session=None, store=None):
         if _index_picks(sets):
             # The indices were read on the body as built before this edit,
             # which already carried this feature's own work.
-            answer["note"] = ("Picks given by index were read on the body as it was built before this call — after this feature's own work — and are kept as fingerprints, found again on the body the feature starts from. "
-                              "Check result (a warning or a failure says when one was not found as meant); to pick on the body before the feature, reverse_feature_rollback to just above it, reverse_body_describe, update, then reverse_feature_rollback {}.")
+            answer["indexPicksKept"] = True
         return answer
 
     def feature_remove(a):

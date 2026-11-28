@@ -124,10 +124,3 @@ def densify_mesh(V, F, max_edge):
         longest = float(max(len2(tris[:, 0], tris[:, 1]).max(), len2(tris[:, 1], tris[:, 2]).max(), len2(tris[:, 2], tris[:, 0]).max()))
     report = {"maxEdge": max_edge, "trianglesBefore": before, "triangles": int(len(tris)), "added": int(len(pos) - nv0), "longest": math.sqrt(longest), "passes": passes}
     return pos, tris, np.arange(nv0), report
-
-
-def status(report):
-    """meshToolsSession.ts densifyScan's status line, in mm."""
-    if report["added"] == 0:
-        return f"No edge was longer than {report['maxEdge']:g} mm — nothing to cut."
-    return f"Densified: {report['trianglesBefore']:,} triangles cut into {report['triangles']:,}, none with an edge over {report['maxEdge']:g} mm — the surface where it was."

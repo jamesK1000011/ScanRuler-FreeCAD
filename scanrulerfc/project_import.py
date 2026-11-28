@@ -29,7 +29,30 @@ APP = "ScanRuler"
 SCHEMA = 1
 MANIFEST = "project.json"
 KINDS = ("plane", "sphere", "cylinder", "cone", "torus", "point", "circle")
-REVERSE_LATER = "Reverse engineer data: needs FreeCAD's Part kernel to build — not loaded."
+REVERSE_LATER = {"what": "reverse", "why": "needsKernel"}
+
+_NOT_LOADED_WORDS = {
+    "reverse": "Reverse engineer data: needs FreeCAD's Part kernel to build — not loaded.",
+    "alignment": "The alignment the scan was moved by: align it again (align_datum or align_auto).",
+    "reference": "The deviation reference: open it again (deviation_open_reference).",
+    "image": "The 2D Measure image: open it again in 2D Measure.",
+}
+
+
+def not_loaded_text(r):
+    """The words of one notLoaded record, for the status line."""
+    w, name = r["what"], r.get("name")
+    if w == "element":
+        if r["why"] == "kindNotFitted":
+            return f"{name}: a {r['kind']} is not fitted here."
+        if r["why"] == "sourceNotLoaded":
+            return f"{name}: {r['source'] or 'this'} elements are not loaded yet."
+        return f"{name}: fitted on a marked region — fit it again (element_fit_marked)."
+    if w == "section":
+        return f"{name}: no plane in the file."
+    if w == "dimensions":
+        return f"{r['count']} dimensions: add them again on the loaded elements (dimension_add)."
+    return _NOT_LOADED_WORDS[w]
 
 
 def read_manifest(zf):
@@ -61,12 +84,12 @@ def _element_call(e):
     kind = e.get("kind")
     if kind not in KINDS:
         kind = guard.text(kind, 40)
-        return None, f"{e.get('name') or kind}: a {kind} is not fitted here."
+        return None, {"what": "element", "name": e.get("name") or kind, "why": "kindNotFitted", "kind": kind}
     if src.get("type") != "fitted":
-        return None, f"{e.get('name') or kind}: {guard.text(src.get('type'), 40) or 'this'} elements are not loaded yet."
+        return None, {"what": "element", "name": e.get("name") or kind, "why": "sourceNotLoaded", "source": guard.text(src.get("type"), 40) or None}
     seeds = [int(v) for v in (src.get("seeds") or [])]
     if not seeds:
-        return None, f"{e.get('name') or kind}: fitted on a marked region — fit it again (element_fit_marked)."
+        return None, {"what": "element", "name": e.get("name") or kind, "why": "markedRegion"}
     args = {"kind": kind, "at": [{"vertex": v} for v in seeds] if len(seeds) > 1 else {"vertex": seeds[0]}}
     if e.get("name"):
         args["name"] = e["name"]
@@ -77,7 +100,7 @@ def _section_call(s):
     s = {**s, "name": _name(s)}
     frame = s.get("frame") or {}
     if not (frame.get("origin") and frame.get("normal")):
-        return None, f"{s.get('name') or 'A section'}: no plane in the file."
+        return None, {"what": "section", "name": s.get("name") or "A section", "why": "noPlane"}
     args = {"across": {"origin": list(frame["origin"]), "normal": list(frame["normal"])}}
     if s.get("name"):
         args["name"] = s["name"]
@@ -184,7 +207,7 @@ def _load_in(path, run, folder):
         return out
     out["scan"] = name
     if scan.get("appliedAlignment"):
-        out["notLoaded"].append("The alignment the scan was moved by: align it again (align_datum or align_auto).")
+        out["notLoaded"].append({"what": "alignment"})
     for kind, items, make in (("elements", scan.get("elements") or [], _element_call), ("sections", scan.get("sections") or [], _section_call)):
         tool = "element_fit" if kind == "elements" else "section_cut"
         for item in items:
@@ -198,9 +221,9 @@ def _load_in(path, run, folder):
             else:
                 out["errors"].append({"tool": tool, "name": a.get("name"), **got["error"]})
     if scan.get("dimensions"):
-        out["notLoaded"].append(f"{len(scan['dimensions'])} dimensions: add them again on the loaded elements (dimension_add).")
-    for stem, what in (("reference", "The deviation reference: open it again (deviation_open_reference)."),
-                       ("image", "The 2D Measure image: open it again in 2D Measure.")):
+        out["notLoaded"].append({"what": "dimensions", "count": len(scan["dimensions"])})
+    for stem, what in (("reference", {"what": "reference"}),
+                       ("image", {"what": "image"})):
         if any(n.startswith(stem + ".") for n in members):
             out["notLoaded"].append(what)
     return out

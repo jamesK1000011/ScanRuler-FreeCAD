@@ -66,7 +66,7 @@ def bind(session):
             # after this call), which follows its alignment: the document's
             # mesh it was read from is hidden, so the two do not overlap.
             o.ViewObject.Visibility = False
-            out["shownAs"] = f"{o.Label} is hidden: the scan is shown in its place by its own mesh object, which moves with the alignment."
+            out["hidden"] = o.Label
         warn = scan.warnings()
         if warn:
             out["warnings"] = warn
@@ -110,18 +110,18 @@ def bind(session):
         notes = []
         scanned = not noise["median"] < 1e-4
         if r["count"] > 0 and scanned and r["total"] <= 0.02 * size:
-            notes.append(f"Closed skin but for pinholes, {r['count']} open rim{'s' if r['count'] != 1 else ''}, {r['total']:.1f} mm in all on a part {size:.0f} mm across: a wrap bridges holes it did not see through — read each hole from both ends; element_fit on a bore answers closed where its axis runs into the skin.")
+            notes.append({"finding": "closedButPinholes", "sizeMm": round(size)})
         elif r["count"] > 0:
             l0 = r["largest"][0]
-            notes.append(f"{r['count']} open rim{'s' if r['count'] != 1 else ''}, {r['total']:.1f} mm in all — the longest {l0['length']:.1f} mm round {M.js(l0['at'], 1)}: the scan has holes there; fits and sections near them see less surface.")
+            notes.append({"finding": "openRims"})
         if r["count"] == 0 and scanned:
-            notes.append("Closed skin, no open rims: a wrap bridges holes it did not see through — read each hole from both ends; element_fit on a bore answers closed where its axis runs into the skin.")
+            notes.append({"finding": "closedSkin"})
         if cad and sparse:
-            notes.append(f"A CAD tessellation, not a scan — and a sparse one: vertices {spacing:.2f} mm apart on average, on its edges and rims. The noise is 0; densify it first (mesh edges of {densify:g} mm or less), then read it exactly.")
+            notes.append({"finding": "sparseCadTessellation"})
         elif cad or noise["median"] < 1e-4:
-            notes.append("The surface has no noise — a CAD tessellation, not a scan: read its numbers exactly.")
+            notes.append({"finding": "noNoise"})
         elif noise["median"] > 0.03:
-            notes.append(f"Noisy surface: {noise['median']:.3f} mm median scatter — read sizes from fits over large patches, not single points.")
+            notes.append({"finding": "noisySurface"})
         surface = NominalSurface(V, F)
         sheet = Q.sheet_reading(g, surface, noise["median"])
         gauge = sheet["gauge"] if sheet["gauge"] and sheet["twoSkins"] >= Q.SHEET_SHARE else None
@@ -130,12 +130,12 @@ def bind(session):
             if not gauge:
                 return []
             even = gauge["p95"] <= Q.SHEET_EVEN * gauge["p5"] + 2 * noise["median"] and gauge["p50"] <= Q.SHEET_GAUGE
-            box = f" — thickness along {axis_name} (p50 {through:.1f} mm) reads the box across the part, not the {'sheet' if even else 'wall'}" if through is not None and through > 3 * gauge["p50"] else ""
-            said = [f"{'Sheet metal' if even else 'Thin walls'}: two skins {gauge['p50']:.2f} mm apart over {round(100 * sheet['twoSkins'])} % of the area (p5–p95 {gauge['p5']:.2f}–{gauge['p95']:.2f} mm){box}."]
+            box = through is not None and through > 3 * gauge["p50"]
+            said = [{"finding": "sheetMetal" if even else "thinWalls", **({"readsBoxAlong": axis_name} if box else {})}]
             regions = (sheet.get("apart") or {}).get("regions") or []
             if regions:
                 n = len(regions) + sheet["apart"]["more"]
-                said.append(f"{n} place{'s' if n != 1 else ''} stand{'s' if n == 1 else ''} over {sheet['apart']['reach']:.1f} mm off every main wall — tabs bent in, ribs, bosses (apart): the largest {round(regions[0]['area'])} mm² round {M.js(regions[0]['center'], 1)}. Model them too.")
+                said.append({"finding": "placesApart", "count": n})
             return said
 
         if gauge:
@@ -154,7 +154,7 @@ def bind(session):
             frm = "given"
         elif ax or aligned:
             d = np.eye(3)["xyz".index(ax or "z")]
-            frm = "given" if ax else "the alignment's z"
+            frm = "given" if ax else "alignmentZ"
         else:
             d = Q.dominant_facing(g.N[:: max(1, len(V) // 60000)])
             if d is None:
@@ -162,14 +162,14 @@ def bind(session):
             big = int(np.argmax(np.abs(d)))
             if d[big] < 0:
                 d = -d
-            frm = "the way most of the surface faces"
+            frm = "surfaceMajority"
         axis_name = next((n for n, e in zip("xyz", np.eye(3)) if np.allclose(d, e)), M.js(d, 2))
         us, vs, ts, tops, bots, u, v = Q.thickness_grid(surface, V, d)
         if len(ts) < 12:
             out["thickness"] = {"axis": M.js(d, 4), "axisFrom": frm, "cells": int(len(ts))}
-            notes.append(f"Thickness along {axis_name}: too few rays went through the part to read it.")
+            notes.append({"finding": "fewRays", "axis": axis_name})
             notes += sheet_notes()
-            return {**out, "notes": notes}
+            return {**out, "findings": notes}
         srt = np.sort(ts)
 
         def pct(q):
@@ -205,13 +205,12 @@ def bind(session):
 
             th.update(tiltDeg=round(tilt, 3), thickensToward=M.js(toward, 2), run=[round(t_from, 3), round(t_to, 3)], over=round(a1 - a0, 1), faces={"topDeg": deg(ft), "bottomDeg": deg(fb)})
             if tilt >= 0.2:
-                notes.append(f"Faces across {axis_name} that should be parallel are {tilt:.2f}° apart: the part thickens from {t_from:.2f} to {t_to:.2f} mm over {a1 - a0:.0f} mm toward {M.js(toward, 2)}. "
-                             f"A scan merge or alignment error, or a real taper — decide before modelling to one thickness, which misses by up to {abs(t_to - t_from) / 2:.2f} mm.")
+                notes.append({"finding": "facesNotParallel", "axis": axis_name, "missesByMm": float(round(abs(t_to - t_from) / 2, 2))})
         if pct(0.95) - pct(0.05) > 0.3 * p50:
-            notes.append(f"Thickness along {axis_name} varies from {pct(0.05):.2f} to {pct(0.95):.2f} mm (p5–p95): steps, pockets or bosses — a section shows where.")
+            notes.append({"finding": "thicknessVaries", "axis": axis_name})
         out["thickness"] = th
         notes += sheet_notes(p50)
-        out["notes"] = notes
+        out["findings"] = notes
         return out
 
     def scan_draft(a):
@@ -248,7 +247,7 @@ def bind(session):
                     r = find_symmetry(scan)
                     if not r or not accepted(r):
                         raise ToolError("failed", "split: \"symmetry\" found no mirror plane that holds on this scan — give split a plane instead: a plane element, \"XY\", \"YZ\", \"XZ\" or { point, normal }.")
-                    split = {"point": list(r["point"]), "normal": list(r["normal"]), "from": "the scan's mirror plane", "rms": r.get("rms")}
+                    split = {"point": list(r["point"]), "normal": list(r["normal"]), "from": "symmetry", "rms": r.get("rms")}
             elif str(sp).upper() in ("XY", "YZ", "XZ"):
                 split = {"point": [0, 0, 0], "normal": {"XY": [0, 0, 1], "YZ": [1, 0, 0], "XZ": [0, 1, 0]}[str(sp).upper()], "from": str(sp).upper()}
             else:
@@ -488,7 +487,7 @@ def bind(session):
         out = {**({"plane": plane_out(frame), "along": "normal", "across": ["u", "v"]} if frame else {"axis": look, "along": names[k], "across": [names[g["ua"]], names[g["va"]]]}),
                "of": of, **({"smooth": round(a.get("smooth") or 3 * g["cell"], 4)} if of == "relief" else {}),
                **({"source": dev["source"], "searchDistance": dev["search"]} if dev else {}),
-               "cell": g["cell"], **({"note": f"cell widened to {g['cell']} mm to keep {most} cells at most"} if g["widened"] else {}),
+               "cell": g["cell"], **({"widened": True, "maxCells": most} if g["widened"] else {}),
                "origin": [round(g["u0"], 3), round(g["v0"], 3)], "cols": g["cols"], "rows": g["rows"], "hit": hit, "valued": int(fin.sum()),
                "min": round(lo_v, 3) if lo_v is not None else None, "max": round(hi_v, 3) if hi_v is not None else None}
         sparse = HM.sparse_words(hit, g, scan_lo, scan_hi, frame is not None, names[k])
@@ -510,8 +509,7 @@ def bind(session):
             out.update(noise=round(noise, 4), gap=round(found["gap"], 4))
             if found.get("warp"):
                 w = found["warp"]
-                out["warp"] = {"rise": round(w["rise"], 3), "bow": round(w["bow"], 3),
-                               "note": f"A warp was taken out before the levels were gathered: a smooth surface fitted to the largest level, rising {round(w['rise'], 2)} mm over the map ({round(w['bow'], 2)} mm of it a bend past a plane). Heights, ranges and sigmas are read off it, put back at its median height {round(w['base'], 3)} — the gaps between levels are the steps; each level's plane is fitted to the heights as read."}
+                out["warp"] = {"rise": round(w["rise"], 3), "bow": round(w["bow"], 3), "base": round(w["base"], 3)}
             U = frame["u"] if frame else np.eye(3)[g["ua"]]
             Vv = frame["v"] if frame else np.eye(3)[g["va"]]
             H = frame["normal"] if frame else np.eye(3)[k]
@@ -533,7 +531,7 @@ def bind(session):
                 rr = HM.ramps_of(found["warp"]["flat"] if found.get("warp") else values, steep, g, found["levels"])
                 share = rr["sloped"] / max(1, rr["valued"])
                 if share > HM.RAMP_SHARE or any(len(x["joins"]) == 1 for x in rr["ramps"]):
-                    out["ramps"] = {"note": f"ramps between tiers (sloped {round(100 * share)} %) — a section along them gives their profile", "found": len(rr["ramps"]),
+                    out["ramps"] = {"slopedPercent": round(100 * share), "found": len(rr["ramps"]),
                                     "largest": [{"cells": x["cells"], "area": round(x["cells"] * g["cell"] ** 2, 2), "box": {"min": M.js(x["box"]["min"], 3), "max": M.js(x["box"]["max"], 3)},
                                                  "joins": [round(h, 3) for h in x["joins"]]} for x in rr["ramps"][:HM.RAMPS_NAMED]]}
         if show_picture:
@@ -552,7 +550,7 @@ def bind(session):
             with open(path, "wb") as fh:
                 fh.write(R.png(img))
             up = "+v" if frame else "+" + names[g["va"]]
-            out["picture"] = {"path": path, "note": f"jet: low blue to high red{' (zero in the middle)' if of != 'height' else ''}; up in the picture is {up}"}
+            out["picture"] = {"path": path, "up": up, "zeroInMiddle": of != "height"}
         return out
 
     def scan_outline(a):
@@ -593,7 +591,8 @@ def bind(session):
                   if frame else {"axis": R_["look"], "across": [names[g["ua"]], names[g["va"]]]}),
                "cell": g["cell"], "tolerance": round(tol, 4)}
         if g["widened"]:
-            out["note"] = f"cell widened to {g['cell']} mm to keep {OUTLINE_CELLS} cells at most; the outline is read to {round(tol, 3)} mm — give a box round the part looked for to read it finer"
+            out["widened"] = True
+            out["maxCells"] = OUTLINE_CELLS
         out["loops"] = loops
         if len(found) > most:
             out["more"] = len(found) - most
@@ -619,13 +618,12 @@ def bind(session):
             with open(path, "wb") as f:
                 f.write(head.encode())
                 f.write(rec.tobytes())
-        return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "points": int(len(g.P)), "format": fmt,
-                "note": "Every vertex with its outward normal, mm, in the pose the scan is measured in now."}
+        return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "points": int(len(g.P)), "format": fmt}
 
     def scan_info(a):
         st = S.state(session)
         if st["scan"] is None:
-            return {"scan": None, "note": "No scan open: scan_open { path }."}
+            return {"scan": None}
         out = {"scan": st["scan"].summary(), "elements": len(st["elements"]), "dimensions": len(st["dimensions"])}
         kept = _kept(session)
         if kept:

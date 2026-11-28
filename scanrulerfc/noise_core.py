@@ -140,22 +140,12 @@ def at_least(own, n):
     return n["sigmaMm"] if n and n["sigmaMm"] > own else own
 
 
-def warning_text(n):
-    if not n or not n["warning"]:
-        return None
-    if n["warning"]["kind"] == "no-profile":
-        return (f"No scanner is set: planning with this scan's own noise ({n['sigmaMm']:g} mm). Name the scanner, with its usual noise, "
-                "so a scan that reads too clean is not trusted past what the scanner gives.")
-    return (f"This scan reads {n['measured']['sigmaMm']:g} mm, {n['warning']['ratio']:g}× the {n['profile']['sigmaMm']:g} mm "
-            f"{n['profile']['name']} usually gives: worse than this scanner does (a shiny part, a poor pass). Planning with the scan's; rescan if the part allows.")
-
-
 def answer(n):
     """`scanNoise` as the answers of the tools that read it give it."""
-    out = {"sigmaMm": n["sigmaMm"], "source": n["source"],
-           "from": f"scanner {n['profile']['name']}" if n["source"] == "profile" else "measured on this scan",
+    out = {"sigmaMm": n["sigmaMm"], "source": n["source"], "from": "scanner" if n["source"] == "profile" else "measured",
+           **({"scanner": n["profile"]["name"]} if n["source"] == "profile" else {}),
            "finestMm": r4(TRUST_FACTOR * n["sigmaMm"])}
-    w = warning_text(n)
+    w = n["warning"]
     if w:
-        out["warning"] = w
+        out["warning"] = {**w, **({"measuredMm": n["measured"]["sigmaMm"], "usualMm": n["profile"]["sigmaMm"], "scanner": n["profile"]["name"]} if w["kind"] == "worse-than-profile" else {})}
     return out

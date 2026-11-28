@@ -75,7 +75,7 @@ def plan_now(session):
 
 def planned(session):
     n = plan_now(session)
-    return {"plan": N.answer(n)} if n else {"plan": None, "note": "Nothing to plan with: scan_noise reads this scan's, scanner use names one."}
+    return {"plan": N.answer(n)} if n else {"plan": None}
 
 
 def bind(session):
@@ -92,8 +92,7 @@ def bind(session):
             raise ToolError("failed", "Too few connected points to fit small planes on.")
         spacing = N.point_spacing(scan.V, scan.F)
         nstate(session)["measured"] = {"sigmaMm": N.r4(r["median"]), "spacingMm": N.r4(spacing), "scan": scan.name}
-        return {"sigmaMm": N.r4(r["median"]), "p90": N.r4(r["p90"]), "spacingMm": N.r4(spacing), "sampled": r["sampled"], **planned(session),
-                "next": "scanner add { name, noiseMm } keeps it as a scanner's usual noise (scan a flat, matte part for that)."}
+        return {"sigmaMm": N.r4(r["median"]), "p90": N.r4(r["p90"]), "spacingMm": N.r4(spacing), "sampled": r["sampled"], **planned(session)}
 
     def scanner(a):
         act = a["action"]
@@ -115,7 +114,7 @@ def bind(session):
             if len(left) == len(scanners):
                 raise ToolError("not_found", f"action remove: no scanner named {name!r} — the scanners: {', '.join(x['name'] for x in scanners) or 'none'}.")
             save(session, left)
-            return {"removed": name, "note": "A project naming it keeps its copy." if n["using"] and n["using"]["name"] == name else None}
+            return {"removed": name, "wasInUse": bool(n["using"] and n["using"]["name"] == name)}
         if act == "use":
             if a.get("measured"):
                 n["using"] = None

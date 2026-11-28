@@ -766,8 +766,8 @@ class Builder(SheetPlays):
         if split:
             self._say_split("The cut" if kind == "cutPlane" else "The combine", body["name"], settled)
         out = {"id": step["id"], "status": "ok"}
-        if result.get("note"):
-            out["note"] = result["note"]
+        if result.get("skipped"):
+            out["skipped"] = result["skipped"]
         if result.get("edges"):
             out["edges"] = result["edges"]
         if kind == "boolean":
@@ -1176,15 +1176,11 @@ class Builder(SheetPlays):
         size = step["radius"] if step["kind"] == "fillet" else step["distance"]
         if not made:
             raise StepFailed(f"None of the {len(chains)} chains {verb}s at {size} mm.")
-        from ._js import to_fixed
-
         at = []
         for c in skipped[:12]:
             e = next((x for x in edges if x["hash"] == c[0]), None)
-            at.append("(" + ", ".join(to_fixed(v, 3) for v in e["fingerprint"]["mid"]) + ")" if e else "(?)")
-        one = len(skipped) == 1
-        note = f"{len(skipped)} of the {len(chains)} chains left out — the kernel cannot {verb} {'it' if one else 'them'} with the rest: at {', '.join(at)}{' …' if len(skipped) > len(at) else ''}."
-        return {**made, "edges": [b for h in kept for b in brief(h)], "note": note}
+            at.append([round(v, 3) for v in e["fingerprint"]["mid"]] if e else None)
+        return {**made, "edges": [b for h in kept for b in brief(h)], "skipped": {"count": len(skipped), "of": len(chains), "verb": verb, "at": at}}
 
     def chamfer_sided(self, step, body, hashes):
         """build.ts chamferSided: a chamfer by two distances or by a distance

@@ -108,14 +108,12 @@ def bind(session):
         if a.get("upstream") is not None:
             ps["upstream"] = a["upstream"]
         return {"settings": s, "bodies": ps["bodies"] or [o.Label for o in session.bodies()], "files": ps["files"], "upstream": upstream_of(ps),
-                "licences": {k: v["short"] for k, v in P.LICENCES.items()},
-                "note": "upstream comes from catalog_provenance until set here: the parts this design took from others, with their licences."}
+                "licences": {k: v["short"] for k, v in P.LICENCES.items()}}
 
     def pack_plan(a):
         ps = pstate(session)
         pl = P.plan(ps["settings"], upstream_of(ps))
-        return {**pl, "bodies": [o.Label for o in bodies_of(ps)], "files": ps["files"],
-                "note": "A guide from each licence's terms as commonly read, not legal advice: the person confirms each upstream licence."}
+        return {**pl, "bodies": [o.Label for o in bodies_of(ps)], "files": ps["files"]}
 
     def pack_write(a):
         R = lent.render()
@@ -124,7 +122,7 @@ def bind(session):
         s = ps["settings"]
         pl = P.plan(s, upstream_of(ps))
         if not pl["ok"]:
-            raise ToolError("invalid_state", "The pack can't go out yet: " + "; ".join(pl["problems"] + [f"{b['part']}: {b['why']}" for b in pl["blocked"]]))
+            raise ToolError("invalid_state", "The pack can't go out yet: " + "; ".join([P.problem_text(p) for p in pl["problems"]] + [f"{b['part']}: {P.why_text(b)}" for b in pl["blocked"]]))
         bodies = bodies_of(ps)
         if not bodies:
             raise ToolError("invalid_state", "No body to pack.")
@@ -185,8 +183,7 @@ def bind(session):
         with open(path, "wb") as f:
             f.write(buf.getvalue())
         return {"file": {"path": path, "name": os.path.basename(path), "bytes": os.path.getsize(path)}, "contents": sorted(entries),
-                "scrubbed": [{"what": w, "count": c} for w, c in scrubbed.items()], "credited": pl["credited"], "leftOut": pl["leftOut"],
-                "note": "Read README.md before uploading; the upload is the person's to do."}
+                "scrubbed": [{"what": w, "count": c} for w, c in scrubbed.items()], "credited": pl["credited"], "leftOut": pl["leftOut"]}
 
     return {
         "pack_setup": pack_setup,
