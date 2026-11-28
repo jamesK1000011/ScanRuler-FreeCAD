@@ -126,10 +126,10 @@ class InputChecks(Fresh):
 
     def test_refused_as_agent_link_refuses(self):
         self.assertEqual(self.err("scan_info", {"verbose": True}), ("invalid_input", "input.verbose: not a known field — the fields here: none"))
-        self.assertEqual(self.err("element_fit", {"at": {"point": [0, 0, 10]}}), ("invalid_input", "input.kind: required."))
+        self.assertEqual(self.err("element_fit", {"at": {"point": [0, 0, 10]}}), ("invalid_input", "input.kind: required. The call did not give it. The call gave: at."))
         self.assertEqual(self.err("scan_open", {"units": "furlong"}), ("invalid_input", "input.units: one of mm, cm, m, in — not 'furlong'."))
         self.assertEqual(self.err("scan_snapshot_latest", {"index": 1.5}), ("invalid_input", "input.index: a whole number, not a number."))
-        self.assertEqual(self.err("mesh_wrap", {}), ("invalid_input", "input.gap: required."))
+        self.assertEqual(self.err("mesh_wrap", {}), ("invalid_input", "input.gap: required. The call did not give it. The call gave no inputs."))
 
     def test_taken_in_another_dress(self):
         ok, out = self.run("element_fit", {"kind": "PLANE", "at": {"point": [0, 0, 10]}})

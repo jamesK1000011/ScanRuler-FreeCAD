@@ -298,8 +298,7 @@
      "matched counts them all, and mark marks them all, not the thinned list",
      "A box that reaches a neighbouring face takes its vertices too (the walls of a pocket beside a top face)",
      "An empty answer (matched 0) usually means the wrong frame",
-     "Changes nothing on the part",
-     "limit is 20000 at most"
+     "Changes nothing on the part"
     ],
     "returns": {
      "matched": {
@@ -528,9 +527,7 @@
      "kind: The faces method also reports the cylinders it finds",
      "why: sparseCadMesh: vertex growing found nothing on a sparse, CAD-style mesh",
      "why: Such a mesh has most vertices on creases, none inside its faces to grow from",
-     "why: So the triangles were grouped instead",
-     "maxDeg is 60 at most",
-     "limit is 200 at most"
+     "why: So the triangles were grouped instead"
     ],
     "returns": {
      "found": {
@@ -1090,9 +1087,7 @@
      "0.3 s at 68,000 vertices (plain Python off the Mac)",
      "Changes nothing",
      "patches.draftDeg: positive where the wall faces partly along the pull",
-     "patches.draftDeg: negative where it faces back: a back draft, an undercut",
-     "nearDeg is 45 at most",
-     "patches is 100 at most"
+     "patches.draftDeg: negative where it faces back: a back draft, an undercut"
     ],
     "returns": {
      "pull": {
@@ -1272,8 +1267,7 @@
      "at": {
       "means": "heights along the axis to cut at, from the foot of the zero point on it",
       "unit": "mm",
-      "default": "six heights spread over the part",
-      "max": 12
+      "default": "six heights spread over the part"
      },
      "radius": {
       "means": "keeps only the outline between { min, max } radii"
@@ -1341,7 +1335,8 @@
        "type": "number"
       },
       "minItems": 1,
-      "type": "array"
+      "type": "array",
+      "maxItems": 12
      },
      "axis": {
       "oneOf": [
@@ -1912,8 +1907,7 @@
      "Changes nothing",
      "When the cell is widened to keep the cell count down, the answer has widened true and maxCells",
      "the outline is read to the tolerance in the answer",
-     "axis, plane, flip and box are as scan_heightmap takes them (u, v as it lays them)",
-     "loops is 50 at most"
+     "axis, plane, flip and box are as scan_heightmap takes them (u, v as it lays them)"
     ],
     "returns": {
      "axis": {
@@ -5811,8 +5805,7 @@
      "Past limit, every k-th point is kept, and step says k",
      "The lengths and bounds are still of every point",
      "Changes nothing",
-     "space: or both",
-     "limit is 50000 at most"
+     "space: or both"
     ],
     "returns": {
      "section": {
@@ -6065,7 +6058,7 @@
      "chains.scatterFloor: 5 % of the point spacing",
      "chains.scatterFloor: It is the least that the fits take the noise of a chain as",
      "chains.scatterFloor: So an exact chain still has a noise to weigh a circle against",
-     "detail is 0 to 1"
+     "detail is held to 0 to 1"
     ],
     "returns": {
      "section": {
@@ -6141,8 +6134,6 @@
       "type": "boolean"
      },
      "detail": {
-      "maximum": 1,
-      "minimum": 0,
       "type": "number"
      },
      "maxChains": {
@@ -6257,7 +6248,7 @@
      "Where two neighbouring pieces do not meet, a short bridging line joins them (bridges counts them)",
      "A new Body takes the next free label of FreeCAD (\"Body002\" where objects named Body and Body001 exist)",
      "One undo step",
-     "detail is 0 to 1"
+     "detail is held to 0 to 1"
     ],
     "returns": {
      "sketch": {
@@ -6323,8 +6314,6 @@
       "type": "boolean"
      },
      "detail": {
-      "maximum": 1,
-      "minimum": 0,
       "type": "number"
      },
      "maxChains": {
@@ -8943,9 +8932,7 @@
      "It changes nothing on the elements of the sheet",
      "Uncalibrated, every length is in pixels",
      "Objects come in reading order: rows from the top of the sheet down, left to right",
-     "flat_profile takes them by number",
-     "threshold is 0 to 255",
-     "limit is 1 to 1000"
+     "flat_profile takes them by number"
     ],
     "returns": {
      "units": {
@@ -9093,8 +9080,7 @@
      "Radial: radius against angle about the centre. Axial: distance from the axis; side [0] is left of its direction, side [1] right.",
      "chains: Several chains are joined in the order given",
      "about: Left out, the own centroid or long axis of the object",
-     "about: for chains, the mean of their points, and their principal axis",
-     "samples is 3 to 4096"
+     "about: for chains, the mean of their points, and their principal axis"
     ],
     "returns": {
      "units": {
@@ -9427,7 +9413,8 @@
      "On a section it changes nothing: the cut is its edges, and the answer says so",
      "It costs what opening the image did; heavy (a job past 45 s)",
      "It is session state, not a FreeCAD document change: FreeCAD's undo does not take it back",
-     "On a section sheet the cut is its edges, every one, in millimetres."
+     "On a section sheet the cut is its edges, every one, in millimetres.",
+     "sensitivity is held to 0 to 1"
     ],
     "returns": {
      "chains": {
@@ -9443,8 +9430,6 @@
     "additionalProperties": false,
     "properties": {
      "sensitivity": {
-      "maximum": 1,
-      "minimum": 0,
       "type": "number"
      }
     },
@@ -9555,8 +9540,7 @@
      "Without comb, it changes nothing",
      "An open chain loses one window at each end",
      "So a chain too short to read has tooShort true in its item",
-     "straightBelow: By default 0.002 or four times the scatter of the chain, whichever is larger",
-     "window is 0.2 to 20"
+     "straightBelow: By default 0.002 or four times the scatter of the chain, whichever is larger"
     ],
     "returns": {
      "unit": {
@@ -9725,8 +9709,7 @@
      "Chain numbers change whenever edges are found again (flat_detect_edges, flat_calibrate, another image or section)",
      "Worked example: the middle cut of a 40 × 30 plate with a Ø10 hole",
      "It lists a closed chain of length 140, and one of about 31.4",
-     "Changes nothing",
-     "limit is 1 at least"
+     "Changes nothing"
     ],
     "returns": {
      "units": {
@@ -10570,8 +10553,7 @@
      "It changes nothing on the sheet",
      "map gives the picture's place on the sheet: pixel (column c, row r from the top) is the sheet place [left + c·unitsPerPx, top − r·unitsPerPx].",
      "path: Relative: the folder of the session; .png is added when missing",
-     "path: The default is sheet.png there, written over each time",
-     "size is 200 to 4000 px"
+     "path: The default is sheet.png there, written over each time"
     ],
     "returns": {
      "file": {
@@ -11291,9 +11273,7 @@
      "facingDeg": {
       "means": "Only surface that faces the element within that many degrees counts. Facing limit, or null for any",
       "unit": "deg",
-      "default": 60,
-      "min": 1,
-      "max": 90
+      "default": 60
      }
     },
     "effects": [
@@ -11412,16 +11392,12 @@
       "unit": "mm"
      },
      "bands": {
-      "means": "2 to 256 colour steps, or null for a smooth scale",
-      "min": 2,
-      "max": 256
+      "means": "2 to 256 colour steps, or null for a smooth scale"
      },
      "facingDeg": {
       "means": "How far the surface of the scan may face away from the reference, and still count",
       "unit": "deg",
-      "default": 90,
-      "min": 1,
-      "max": 90
+      "default": 90
      },
      "colormap": {
       "means": "The colour map",
@@ -11437,7 +11413,10 @@
      "A too short maxDistance shows as a low measuredPct",
      "Setting range or maxDistance turns their automatic values off",
      "It keeps the settings in ScanRuler's state; the model is not changed",
-     "facingDeg: 1 to 90, or null"
+     "facingDeg is held to 1 to 90 degrees; null is any",
+     "range is held to 0.0001 mm or more",
+     "maxDistance is held to 0.0001 mm or more",
+     "tolerance is held to 0.0001 mm or more"
     ],
     "returns": {
      "deviation": {
@@ -11503,15 +11482,12 @@
       ]
      },
      "maxDistance": {
-      "exclusiveMinimum": 0,
       "type": "number"
      },
      "range": {
-      "exclusiveMinimum": 0,
       "type": "number"
      },
      "tolerance": {
-      "exclusiveMinimum": 0,
       "type": "number"
      }
     },
@@ -11579,8 +11555,7 @@
      "With on reference: the reading is on the reference, signed as the map on the scan is",
      "Positive: where the scan stands outside the reference (excess material on the part)",
      "Negative: where the scan lies inside it (the part lacks material there)",
-     "unscanned where no scan surface facing its way lies under it within the search distance",
-     "patches is 1 to 50"
+     "unscanned where no scan surface facing its way lies under it within the search distance"
     ],
     "returns": {
      "source": {
@@ -11811,8 +11786,7 @@
      "Declared heavy: on its own it runs as a job, and job_status { job } gives the answer",
      "It keeps the result for the panel; the model is not changed",
      "cell: By default from the tolerance and the size of the part, widened to keep 16 million cells at most",
-     "warnings: read from the columns beside it, so no lump stands on it, and no finer than that there",
-     "regions is 1 to 50"
+     "warnings: read from the columns beside it, so no lump stands on it, and no finer than that there"
     ],
     "returns": {
      "tolerance": {
@@ -12194,7 +12168,9 @@
      "thinSpots: patches: thinnest first",
      "thinSpots: patches: centroid, box, count, area, minThickness, meanThickness, at, vertex, vertices",
      "thinSpots.count: the unmeasured points count with the reading that they took from a neighbour",
-     "thinSpots.count: it can be several times stats.belowLimit when maxPoints sampled the scan"
+     "thinSpots.count: it can be several times stats.belowLimit when maxPoints sampled the scan",
+     "maxThickness is held to 0.001 mm or more",
+     "coneAngleDeg is held to 0 to 89 degrees"
     ],
     "returns": {
      "thickness": {
@@ -12228,8 +12204,6 @@
     "additionalProperties": false,
     "properties": {
      "coneAngleDeg": {
-      "maximum": 89,
-      "minimum": 0,
       "type": "number"
      },
      "coneRays": {
@@ -12242,7 +12216,6 @@
       "type": "integer"
      },
      "maxThickness": {
-      "exclusiveMinimum": 0,
       "type": "number"
      },
      "method": {
@@ -12328,8 +12301,7 @@
       "unit": "mm"
      },
      "bands": {
-      "means": "2 or more colour steps, or null",
-      "min": 2
+      "means": "2 or more colour steps, or null"
      },
      "limit": {
       "means": "the thin-wall limit that the statistics count under",
@@ -12343,7 +12315,11 @@
      "It keeps the settings in ScanRuler's state; the model is not changed",
      "When limit was given and there is a map, the answer also holds thinSpots under the new limit",
      "maxPoints: a bigger scan is sampled evenly to this many and the rest read off their neighbours",
-     "maxPoints: 0 for every vertex"
+     "maxPoints: 0 for every vertex",
+     "maxThickness is held to 0.001 mm or more",
+     "coneAngleDeg is held to 0 to 89 degrees",
+     "low is held to 0 mm or more",
+     "high is held to 0.001 mm or more"
     ],
     "returns": {
      "thickness": {
@@ -12369,8 +12345,6 @@
       ]
      },
      "coneAngleDeg": {
-      "maximum": 89,
-      "minimum": 0,
       "type": "number"
      },
      "coneRays": {
@@ -12379,7 +12353,6 @@
       "type": "integer"
      },
      "high": {
-      "exclusiveMinimum": 0,
       "type": "number"
      },
      "limit": {
@@ -12387,7 +12360,6 @@
       "type": "number"
      },
      "low": {
-      "minimum": 0,
       "type": "number"
      },
      "maxPoints": {
@@ -12395,7 +12367,6 @@
       "type": "integer"
      },
      "maxThickness": {
-      "exclusiveMinimum": 0,
       "type": "number"
      },
      "method": {
@@ -12783,8 +12754,7 @@
      "axis: give that fit radius or side, so it lands on the thread, not on the wall beside it",
      "deciding: over10Pitches separation is mm over 10 pitches",
      "cutSize: It is given when the verdict is a match in a family thread_cut cuts",
-     "best.note: for Tr8×2 alsoAs Tr8×8 (P2), starts 4, lead 8, commonOn 3D-printer lead screws",
-     "pitchFloor is 0.002 to 0.05"
+     "best.note: for Tr8×2 alsoAs Tr8×8 (P2), starts 4, lead 8, commonOn 3D-printer lead screws"
     ],
     "returns": {
      "verdict": {
@@ -13448,9 +13418,7 @@
      "why.gainedLessThanFifth: What is left is not a shape error a pre-warp undoes",
      "warning: But at the target's vertices the error reads targetLargest mm at most",
      "warning: the error is between the target's vertices (a CAD tessellation has them on its edges and rims only)",
-     "warning: So this pre-warp does not correct it and its rms does not show it",
-     "gain is 0.2 to 1.5",
-     "smooth is 0 to 10"
+     "warning: So this pre-warp does not correct it and its rms does not show it"
     ],
     "returns": {
      "file": {
@@ -13608,8 +13576,7 @@
      "With no dims the answer lists every kind with its dimension names and the part count",
      "dims are the sizes measured, by those names, and kind narrows the match",
      "dims: Names are case-sensitive (bearing D and d differ)",
-     "nearlyAsWell: They are given when the best is within 5% and the next is close",
-     "limit is 1 to 100"
+     "nearlyAsWell: They are given when the best is within 5% and the next is close"
     ],
     "returns": {
      "parts": {
@@ -14376,8 +14343,7 @@
      "It is declared heavy, so on its own it runs as a job. job_status { job } gives the answer past 45 s",
      "Not measured",
      "Changes nothing in the document",
-     "The manual is one HTML page with its pictures inside; lint has the same findings as manual_check, by step name.",
-     "width is 200 to 2000 px"
+     "The manual is one HTML page with its pictures inside; lint has the same findings as manual_check, by step name."
     ],
     "returns": {
      "file": {
@@ -14502,7 +14468,7 @@
      "It keeps the pack in ScanRuler's state; the model is not changed",
      "upstream comes from catalog_provenance until it is set here: the parts this design took from others, with their licences.",
      "files: each must exist and be in the folder of the session",
-     "renders is 0 to 6"
+     "renders is held to 0 to 6"
     ],
     "returns": {
      "settings": {
@@ -14564,8 +14530,6 @@
       "type": "string"
      },
      "renders": {
-      "maximum": 6,
-      "minimum": 0,
       "type": "integer"
      },
      "summary": {
@@ -15611,7 +15575,9 @@
      "Waiting there would hold the window still",
      "So the person could not press the camera key in it",
      "waited is 0",
-     "With came false and no heldWindow, no screenshot came within timeoutSeconds"
+     "With came false and no heldWindow, no screenshot came within timeoutSeconds",
+     "timeout is held to 0 to 600 s",
+     "timeoutSeconds is held to 0 to 600 s"
     ],
     "returns": {
      "came": {
@@ -15680,14 +15646,10 @@
     "type": "object",
     "properties": {
      "timeout": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 600
+      "type": "number"
      },
      "timeoutSeconds": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 600
+      "type": "number"
      }
     },
     "required": [],
